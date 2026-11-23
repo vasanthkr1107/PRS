@@ -1,0 +1,29 @@
+# Dependencies & Frontend build
+node_modules/
+dist/
+.vite/
+
+# Backend Maven build outputs
+backend/target/
+*.jar
+*.war
+*.class
+
+# Local uploads & runtime files
+uploads/
+*.log
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+
+# Generated QA SQL dump artifacts
+qa/reports/*/ingest.sql
