@@ -37,11 +37,6 @@ export function renderLoginPage(returnUrl = "") {
 
           <!-- TAB PANEL A: MEMBER LOGIN -->
           <div class="auth-tab-panel" id="panel-member-login" role="tabpanel" aria-labelledby="tab-member-btn">
-            <div class="auth-demo-hint">
-              <strong>Member Demo Credentials:</strong>
-              <p>Email: <code>priya@example.com</code> · Password: <code>Priya@123</code></p>
-            </div>
-
             <form class="auth-form" id="member-login-form" novalidate>
               <div class="form-group">
                 <label class="form-label" for="member-login-identifier">Email Address or Mobile Number</label>
@@ -52,7 +47,7 @@ export function renderLoginPage(returnUrl = "") {
                   type="text" 
                   required 
                   autocomplete="username" 
-                  placeholder="e.g. priya@example.com or 9876543210" 
+                  placeholder="Enter your email or mobile number" 
                 />
                 <span class="field-error" id="err-member-identifier"></span>
               </div>
@@ -102,12 +97,6 @@ export function renderLoginPage(returnUrl = "") {
 
           <!-- TAB PANEL B: ADMIN LOGIN -->
           <div class="auth-tab-panel is-hidden" id="panel-admin-login" role="tabpanel" aria-labelledby="tab-admin-btn">
-            <div class="auth-demo-hint auth-demo-hint--admin">
-              <strong>Authorized Administrator:</strong>
-              <p>Admin: <strong>Vasanthakumar</strong> (Phone: 9003728704)</p>
-              <p>Email: <code>svasanthakumars183@gmail.com</code></p>
-            </div>
-
             <form class="auth-form" id="admin-login-form" novalidate>
               <div class="form-group">
                 <label class="form-label" for="admin-login-email">Administrator Email</label>
@@ -118,7 +107,7 @@ export function renderLoginPage(returnUrl = "") {
                   type="email" 
                   required 
                   autocomplete="username" 
-                  placeholder="svasanthakumars183@gmail.com" 
+                  placeholder="Enter administrator email" 
                 />
                 <span class="field-error" id="err-admin-email"></span>
               </div>
