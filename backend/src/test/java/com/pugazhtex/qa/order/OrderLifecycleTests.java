@@ -79,7 +79,7 @@ public class OrderLifecycleTests extends BaseQaTest {
         p.setStockQuantity(1);
         productRepository.save(p);
 
-        // Order must fail with 400 and stock must remain 1 (rolled back)
+        // Order must fail with 409 Conflict and stock must remain 1 (rolled back)
         mockMvc.perform(post("/api/orders")
                         .header("Authorization", "Bearer " + member.token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -88,7 +88,7 @@ public class OrderLifecycleTests extends BaseQaTest {
                                 "customerName", "Rollback Tester",
                                 "customerPhone", member.phone()
                         ))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict());
 
         Product reloaded = productRepository.findById(p.getId()).orElseThrow();
         assertThat(reloaded.getStockQuantity()).isEqualTo(1);

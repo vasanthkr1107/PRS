@@ -29,6 +29,7 @@ public class WishlistService {
         this.userRepository = userRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponse> getWishlistProducts(Long userId) {
         return wishlistRepository.findByUser_Id(userId)
                 .stream()

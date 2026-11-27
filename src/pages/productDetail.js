@@ -4,6 +4,7 @@ import { getCurrentUser, isAuthenticated } from "../services/auth.js";
 import { createEnquiry } from "../services/enquiries.js";
 import { apiGet } from "../services/api.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 const PHONE = "+919443118717";
 const PHONE_DISPLAY = "094431 18717";
@@ -41,6 +42,19 @@ function buildProductDetailHtml(product) {
   ).slice(0, 3);
 
   const currentUser = getCurrentUser();
+  const safeName = escapeHtml(product.name);
+  const safeCategoryLabel = escapeHtml(product.categoryLabel);
+  const safeImage = escapeHtml(product.image);
+  const safeTag = escapeHtml(product.tag);
+  const safeDescription = escapeHtml(product.description);
+  const safeFabric = escapeHtml(product.fabric);
+  const safeZari = escapeHtml(product.zari);
+  const safeColor = escapeHtml(product.color);
+  const safeBlousePiece = escapeHtml(product.blousePiece);
+  const safeLength = escapeHtml(product.length);
+  const safeCare = escapeHtml(product.care);
+  const safeOrigin = escapeHtml(product.origin);
+  const safeId = escapeHtml(product.id);
 
   return `
     <div class="page-product-detail" id="top">
@@ -50,8 +64,8 @@ function buildProductDetailHtml(product) {
           <ol class="breadcrumb-list">
             <li><a href="#/">Home</a></li>
             <li><a href="#/collections">Collections</a></li>
-            <li><a href="#/collections?category=${product.category}">${product.categoryLabel}</a></li>
-            <li aria-current="page">${product.name}</li>
+            <li><a href="#/collections?category=${encodeURIComponent(product.category)}">${safeCategoryLabel}</a></li>
+            <li aria-current="page">${safeName}</li>
           </ol>
         </div>
       </nav>
@@ -62,8 +76,8 @@ function buildProductDetailHtml(product) {
           <!-- Left: Gallery -->
           <div class="product-gallery-wrap">
             <div class="gallery-main-frame" id="gallery-main-frame">
-              <img id="main-product-img" src="${product.image}" alt="${product.name}" />
-              <span class="gallery-badge">${product.tag}</span>
+              <img id="main-product-img" src="${safeImage}" alt="${safeName}" />
+              <span class="gallery-badge">${safeTag}</span>
             </div>
 
             ${
@@ -76,9 +90,9 @@ function buildProductDetailHtml(product) {
                   <button 
                     class="gallery-thumb-btn ${idx === 0 ? "is-active" : ""}" 
                     type="button" 
-                    data-img-src="${img}"
+                    data-img-src="${escapeHtml(img)}"
                     aria-label="View photo ${idx + 1}">
-                    <img src="${img}" alt="" />
+                    <img src="${escapeHtml(img)}" alt="" />
                   </button>
                 `
                   )
@@ -92,13 +106,13 @@ function buildProductDetailHtml(product) {
           <!-- Right: Details & Purchase -->
           <div class="product-info-panel">
             <div class="product-header-group">
-              <span class="cat-pill-gold">${product.categoryLabel}</span>
-              <h1 class="product-main-title">${product.name}</h1>
+              <span class="cat-pill-gold">${safeCategoryLabel}</span>
+              <h1 class="product-main-title">${safeName}</h1>
               
               <div class="product-rating-row">
                 <span class="stars-gold">★★★★★</span>
-                <strong class="rating-num">${product.rating || "5.0"}</strong>
-                <span class="rating-reviews-count">(${product.reviewsCount || 48} verified boutique reviews)</span>
+                <strong class="rating-num">${escapeHtml(product.rating || "5.0")}</strong>
+                <span class="rating-reviews-count">(${escapeHtml(product.reviewsCount || 48)} verified boutique reviews)</span>
               </div>
 
               <div class="product-price-box">
@@ -112,7 +126,7 @@ function buildProductDetailHtml(product) {
 
             <!-- Description -->
             <div class="product-description-block">
-              <p>${product.description}</p>
+              <p>${safeDescription}</p>
             </div>
 
             <!-- Specs Table -->
@@ -121,31 +135,31 @@ function buildProductDetailHtml(product) {
               <dl class="specs-dl">
                 <div class="spec-row">
                   <dt>Fabric Composition</dt>
-                  <dd>${product.fabric}</dd>
+                  <dd>${safeFabric}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Zari &amp; Border Weave</dt>
-                  <dd>${product.zari}</dd>
+                  <dd>${safeZari}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Palette</dt>
-                  <dd>${product.color}</dd>
+                  <dd>${safeColor}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Blouse Piece</dt>
-                  <dd>${product.blousePiece}</dd>
+                  <dd>${safeBlousePiece}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Total Dimensions</dt>
-                  <dd>${product.length}</dd>
+                  <dd>${safeLength}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Care &amp; Storage</dt>
-                  <dd>${product.care}</dd>
+                  <dd>${safeCare}</dd>
                 </div>
                 <div class="spec-row">
                   <dt>Loom Origin</dt>
-                  <dd>${product.origin}</dd>
+                  <dd>${safeOrigin}</dd>
                 </div>
               </dl>
             </div>
@@ -231,19 +245,19 @@ function buildProductDetailHtml(product) {
               ${relatedProducts
                 .map(
                   (p) => `
-                <article class="product-card" data-product-id="${p.id}">
+                <article class="product-card" data-product-id="${escapeHtml(p.id)}">
                   <div class="product-card-media">
-                    <img src="${p.image}" alt="${p.name}" loading="lazy" />
-                    <span class="product-tag">${p.tag}</span>
-                    <a class="product-view-btn" href="#/product/${p.id}">
+                    <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" />
+                    <span class="product-tag">${escapeHtml(p.tag)}</span>
+                    <a class="product-view-btn" href="#/product/${encodeURIComponent(p.id)}">
                       <span>View Details</span>
                       <span aria-hidden="true">↗</span>
                     </a>
                   </div>
                   <div class="product-card-body">
-                    <span class="product-cat-label">${p.categoryLabel}</span>
+                    <span class="product-cat-label">${escapeHtml(p.categoryLabel)}</span>
                     <h3 class="product-title">
-                      <a href="#/product/${p.id}">${p.name}</a>
+                      <a href="#/product/${encodeURIComponent(p.id)}">${escapeHtml(p.name)}</a>
                     </h3>
                     <div class="product-price-row">
                       <strong class="product-price">${formatPrice(p.price)}</strong>
@@ -267,17 +281,17 @@ function buildProductDetailHtml(product) {
           <div class="enquiry-modal-header">
             <div>
               <span class="enq-badge">PRODUCT ENQUIRY</span>
-              <h2 id="enq-modal-title">Enquiry for ${product.name}</h2>
+              <h2 id="enq-modal-title">Enquiry for ${safeName}</h2>
             </div>
             <button class="modal-close-btn" id="close-enquiry-modal-btn" type="button" aria-label="Close modal">×</button>
           </div>
 
           <div class="enquiry-product-preview">
-            <img src="${product.image}" alt="${product.name}" class="enq-prod-thumb" />
+            <img src="${safeImage}" alt="${safeName}" class="enq-prod-thumb" />
             <div class="enq-prod-meta">
-              <strong>${product.name}</strong>
-              <small>Code: <code>${product.id}</code> · ${formatPrice(product.price)}</small>
-              <span>${product.fabric}</span>
+              <strong>${safeName}</strong>
+              <small>Code: <code>${safeId}</code> · ${formatPrice(product.price)}</small>
+              <span>${safeFabric}</span>
             </div>
           </div>
 
@@ -285,17 +299,17 @@ function buildProductDetailHtml(product) {
             <div class="form-row-2">
               <div class="form-group">
                 <label class="form-label" for="enq-customer-name">Your Name</label>
-                <input class="form-input" id="enq-customer-name" type="text" value="${currentUser ? currentUser.name : ""}" required readonly />
+                <input class="form-input" id="enq-customer-name" type="text" value="${escapeHtml(currentUser ? (currentUser.fullName || currentUser.name) : "")}" required readonly />
               </div>
               <div class="form-group">
                 <label class="form-label" for="enq-customer-phone">Mobile Number</label>
-                <input class="form-input" id="enq-customer-phone" type="tel" value="${currentUser ? currentUser.phone : ""}" required readonly />
+                <input class="form-input" id="enq-customer-phone" type="tel" value="${escapeHtml(currentUser ? currentUser.phone : "")}" required readonly />
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label" for="enq-customer-email">Email Address</label>
-              <input class="form-input" id="enq-customer-email" type="email" value="${currentUser ? currentUser.email : ""}" required readonly />
+              <input class="form-input" id="enq-customer-email" type="email" value="${escapeHtml(currentUser ? currentUser.email : "")}" required readonly />
             </div>
 
             <div class="form-group">

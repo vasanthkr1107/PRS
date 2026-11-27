@@ -3,8 +3,11 @@ package com.pugazhtex.dto;
 import com.pugazhtex.model.Order;
 import com.pugazhtex.model.OrderItem;
 import com.pugazhtex.model.OrderStatus;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -16,6 +19,7 @@ public class OrderDto {
 
     public static class CreateOrderRequest {
         @NotBlank(message = "Delivery type is required")
+        @Pattern(regexp = "^(DOORSTEP_DELIVERY|SHOWROOM_PICKUP)$", message = "Delivery type must be DOORSTEP_DELIVERY or SHOWROOM_PICKUP")
         private String deliveryType; // DOORSTEP_DELIVERY or SHOWROOM_PICKUP
 
         @NotBlank(message = "Customer name is required")
@@ -24,8 +28,13 @@ public class OrderDto {
         @NotBlank(message = "Customer phone is required")
         private String customerPhone;
 
+        @Email(message = "Invalid email format")
         private String customerEmail;
+
+        @Size(max = 500, message = "Shipping address must not exceed 500 characters")
         private String shippingAddress;
+
+        @Size(max = 1000, message = "Order notes must not exceed 1000 characters")
         private String orderNotes;
 
         public String getDeliveryType() { return deliveryType; }
@@ -60,7 +69,7 @@ public class OrderDto {
 
         public OrderItemResponse(OrderItem item) {
             this.id = item.getId();
-            this.productId = item.getProduct() != null ? item.getProduct().getId() : null;
+            this.productId = item.getProductId();
             this.productName = item.getProductName();
             this.productImage = item.getProductImage();
             this.unitPrice = item.getUnitPrice();
@@ -110,6 +119,10 @@ public class OrderDto {
         public OrderResponse() {}
 
         public OrderResponse(Order o) {
+            this(o, o.getItems());
+        }
+
+        public OrderResponse(Order o, List<OrderItem> preloadedItems) {
             this.id = o.getId();
             this.orderReference = o.getOrderReference();
             this.subtotal = o.getSubtotal();
@@ -124,8 +137,8 @@ public class OrderDto {
             this.orderNotes = o.getOrderNotes();
             this.adminNotes = o.getAdminNotes();
             this.createdAt = o.getCreatedAt();
-            if (o.getItems() != null) {
-                this.items = o.getItems().stream().map(OrderItemResponse::new).collect(Collectors.toList());
+            if (preloadedItems != null) {
+                this.items = preloadedItems.stream().map(OrderItemResponse::new).collect(Collectors.toList());
             }
         }
 

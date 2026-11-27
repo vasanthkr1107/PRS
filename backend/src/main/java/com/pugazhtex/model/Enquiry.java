@@ -16,11 +16,11 @@ public class Enquiry {
     @Column(name = "enquiry_reference", nullable = false, unique = true, length = 50)
     private String enquiryReference;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
@@ -31,7 +31,7 @@ public class Enquiry {
     @Column(nullable = false, length = 30)
     private EnquiryStatus status = EnquiryStatus.NEW;
 
-    @OneToMany(mappedBy = "enquiry", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "enquiry", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt ASC")
     private List<EnquiryMessage> messages = new ArrayList<>();
 

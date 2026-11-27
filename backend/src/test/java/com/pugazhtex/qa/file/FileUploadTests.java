@@ -3,70 +3,107 @@ package com.pugazhtex.qa.file;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pugazhtex.qa.BaseQaTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class FileUploadTests extends BaseQaTest {
 
-    // Minimal valid PNG header bytes: 89 50 4E 47 0D 0A 1A 0A + IHDR stub
-    private static final byte[] VALID_PNG_BYTES = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
-    };
+    private static byte[] createImageBytes(String format) throws Exception {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(new Color(40, 80, 140));
+        g.fillRect(0, 0, 32, 32);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, format, out);
+        return out.toByteArray();
+    }
 
-    // Minimal valid JPEG header bytes: FF D8 FF E0
-    private static final byte[] VALID_JPEG_BYTES = new byte[] {
-            (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0,
-            0x00, 0x10, 0x4A, 0x46, 0x49, 0x46
-    };
+    private String createTempProduct(String adminToken) throws Exception {
+        String id = "qa-file-" + UUID.randomUUID().toString().substring(0, 8);
+        mockMvc.perform(post("/api/admin/products")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", id,
+                                "name", "File Upload Security Test Saree",
+                                "categoryId", "silk",
+                                "price", 12000.00,
+                                "stockQuantity", 5
+                        ))))
+                .andExpect(status().isOk());
+        return id;
+    }
 
     @Test
-    void testMultipartEndpoint() throws Exception {
+    void testDuplicateLegacyUploadEndpointRemovedAndProductUploadWorks() throws Exception {
         String adminToken = loginAsAdmin();
-        MockMultipartFile file = new MockMultipartFile("file", "kanchipuram.jpg", "image/jpeg", VALID_JPEG_BYTES);
+        byte[] jpegBytes = createImageBytes("jpeg");
+        MockMultipartFile legacyFile = new MockMultipartFile("file", "kanchipuram.jpg", "image/jpeg", jpegBytes);
 
+        // Legacy duplicate /api/admin/files/upload controller must be removed (404)
         mockMvc.perform(multipart("/api/admin/files/upload")
+                        .file(legacyFile)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound());
+
+        // Consolidated ProductImageService endpoint works and outputs re-encoded .jpg
+        String productId = createTempProduct(adminToken);
+        MockMultipartFile file = new MockMultipartFile("files", "kanchipuram.jpg", "image/jpeg", jpegBytes);
+        mockMvc.perform(multipart("/api/admin/products/" + productId + "/images")
                         .file(file)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value(org.hamcrest.Matchers.startsWith("/uploads/")))
-                .andExpect(jsonPath("$.fileName").value(org.hamcrest.Matchers.endsWith(".jpg")));
+                .andExpect(jsonPath("$[0].imageUrl").value(org.hamcrest.Matchers.startsWith("/uploads/products/")))
+                .andExpect(jsonPath("$[0].fileName").value(org.hamcrest.Matchers.endsWith(".jpg")));
     }
 
     @Test
     void testMagicBytesValidation() throws Exception {
         String adminToken = loginAsAdmin();
-        // Executable/script content masquerading as .png with image/png Content-Type
+        String productId = createTempProduct(adminToken);
         MockMultipartFile fakePng = new MockMultipartFile(
-                "file",
+                "files",
                 "malicious.png",
                 "image/png",
                 "<script>alert(1)</script>".getBytes()
         );
 
-        mockMvc.perform(multipart("/api/admin/files/upload")
+        mockMvc.perform(multipart("/api/admin/products/" + productId + "/images")
                         .file(fakePng)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsStringIgnoringCase("magic bytes")));
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsStringIgnoringCase("spoofed")));
     }
 
     @Test
     void testFileSizeLimit() throws Exception {
         String adminToken = loginAsAdmin();
-        byte[] oversized = new byte[(5 * 1024 * 1024) + 128]; // > 5 MB
-        System.arraycopy(VALID_PNG_BYTES, 0, oversized, 0, VALID_PNG_BYTES.length);
+        String productId = createTempProduct(adminToken);
+        byte[] pngBytes = createImageBytes("png");
+        byte[] oversized = new byte[(5 * 1024 * 1024) + 128];
+        System.arraycopy(pngBytes, 0, oversized, 0, Math.min(pngBytes.length, oversized.length));
 
-        MockMultipartFile bigFile = new MockMultipartFile("file", "huge.png", "image/png", oversized);
+        MockMultipartFile bigFile = new MockMultipartFile("files", "huge.png", "image/png", oversized);
 
-        mockMvc.perform(multipart("/api/admin/files/upload")
+        mockMvc.perform(multipart("/api/admin/products/" + productId + "/images")
                         .file(bigFile)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isPayloadTooLarge());
@@ -75,33 +112,34 @@ public class FileUploadTests extends BaseQaTest {
     @Test
     void testFilenameSanitization() throws Exception {
         String adminToken = loginAsAdmin();
-        // Path traversal filename -> stripped or rejected safely; UUID filename returned
-        MockMultipartFile traversal = new MockMultipartFile("file", "../../evil.png", "image/png", VALID_PNG_BYTES);
+        String productId = createTempProduct(adminToken);
+        MockMultipartFile traversal = new MockMultipartFile("files", "../../evil.png", "image/png", createImageBytes("png"));
 
-        MvcResult res = mockMvc.perform(multipart("/api/admin/files/upload")
+        MvcResult res = mockMvc.perform(multipart("/api/admin/products/" + productId + "/images")
                         .file(traversal)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn();
 
         JsonNode json = objectMapper.readTree(res.getResponse().getContentAsString());
-        String savedName = json.get("fileName").asText();
+        String savedName = json.get(0).get("fileName").asText();
         assertThat(savedName).doesNotContain("..");
         assertThat(savedName).doesNotContain("/");
         assertThat(savedName).doesNotContain("evil");
+        assertThat(savedName).endsWith(".jpg");
     }
 
     @Test
     void testUnauthorizedUploadBlocked() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "saree.png", "image/png", VALID_PNG_BYTES);
+        MockMultipartFile file = new MockMultipartFile("files", "saree.png", "image/png", createImageBytes("png"));
 
         // Visitor -> 401
-        mockMvc.perform(multipart("/api/admin/files/upload").file(file))
+        mockMvc.perform(multipart("/api/admin/products/silk-pugazh-royal-blue/images").file(file))
                 .andExpect(status().isUnauthorized());
 
         // Member -> 403
         TestMemberSession member = registerFreshMember("file005");
-        mockMvc.perform(multipart("/api/admin/files/upload")
+        mockMvc.perform(multipart("/api/admin/products/silk-pugazh-royal-blue/images")
                         .file(file)
                         .header("Authorization", "Bearer " + member.token()))
                 .andExpect(status().isForbidden());
@@ -110,15 +148,16 @@ public class FileUploadTests extends BaseQaTest {
     @Test
     void testImageServingHeaders() throws Exception {
         String adminToken = loginAsAdmin();
-        MockMultipartFile file = new MockMultipartFile("file", "serve-test.png", "image/png", VALID_PNG_BYTES);
+        String productId = createTempProduct(adminToken);
+        MockMultipartFile file = new MockMultipartFile("files", "serve-test.png", "image/png", createImageBytes("png"));
 
-        MvcResult uploadRes = mockMvc.perform(multipart("/api/admin/files/upload")
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/admin/products/" + productId + "/images")
                         .file(file)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn();
 
-        String url = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("url").asText();
+        String url = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get(0).get("imageUrl").asText();
 
         mockMvc.perform(get(url))
                 .andExpect(status().isOk())

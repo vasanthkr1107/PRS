@@ -76,8 +76,8 @@ public class EnquirySyncTests extends BaseQaTest {
         mockMvc.perform(get("/api/enquiries/my")
                         .header("Authorization", "Bearer " + member.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(id))
-                .andExpect(jsonPath("$[0].status").value("NEW"));
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].status").value("NEW"));
     }
 
     @Test
@@ -89,8 +89,8 @@ public class EnquirySyncTests extends BaseQaTest {
         mockMvc.perform(get("/api/admin/enquiries")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$[0].customerName").isNotEmpty());
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content[0].customerName").isNotEmpty());
     }
 
     @Test
@@ -103,7 +103,7 @@ public class EnquirySyncTests extends BaseQaTest {
                         .param("status", "NEW")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("NEW"));
+                .andExpect(jsonPath("$.content[0].status").value("NEW"));
     }
 
     @Test
@@ -125,7 +125,7 @@ public class EnquirySyncTests extends BaseQaTest {
         mockMvc.perform(get("/api/enquiries/my")
                         .header("Authorization", "Bearer " + member.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("REPLIED"));
+                .andExpect(jsonPath("$.content[0].status").value("REPLIED"));
     }
 
     @Test
@@ -156,8 +156,8 @@ public class EnquirySyncTests extends BaseQaTest {
         mockMvc.perform(get("/api/enquiries/my")
                         .header("Authorization", "Bearer " + member.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].status").value("NEW"));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("NEW"));
 
         // Stale scheduler run 10 days later must NOT close a NEW enquiry awaiting admin!
         Enquiry afterFollowUp = enquiryRepository.findById(id).orElseThrow();
@@ -211,7 +211,7 @@ public class EnquirySyncTests extends BaseQaTest {
         int closedCount = enquiryService.closeExpiredRepliedEnquiriesAt(replyTs.plusDays(7).plusMinutes(1));
         assertThat(closedCount).isGreaterThanOrEqualTo(1);
 
-        Enquiry closed = enquiryRepository.findById(id).orElseThrow();
+        Enquiry closed = enquiryRepository.findDetailById(id).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(EnquiryStatus.CLOSED);
         assertThat(closed.getClosedAt()).isNotNull();
         assertThat(closed.getMessages()).hasSize(2); // Full message history permanently preserved
@@ -230,8 +230,8 @@ public class EnquirySyncTests extends BaseQaTest {
         mockMvc.perform(get("/api/enquiries/my")
                         .header("Authorization", "Bearer " + member.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("CLOSED"))
-                .andExpect(jsonPath("$[0].messages.length()").value(2));
+                .andExpect(jsonPath("$.content[0].status").value("CLOSED"))
+                .andExpect(jsonPath("$.content[0].messages.length()").value(2));
 
         // 7. Direct API attempts to reopen CLOSED to NEW or REPLIED MUST fail
         mockMvc.perform(put("/api/admin/enquiries/" + id + "/status")
@@ -275,7 +275,7 @@ public class EnquirySyncTests extends BaseQaTest {
         assertThat(newEnqJson.get("enquiryReference").asText()).isNotEqualTo(closed.getEnquiryReference());
 
         // Original closed conversation remains untouched & preserved in MySQL
-        Enquiry preservedClosed = enquiryRepository.findById(id).orElseThrow();
+        Enquiry preservedClosed = enquiryRepository.findDetailById(id).orElseThrow();
         assertThat(preservedClosed.getStatus()).isEqualTo(EnquiryStatus.CLOSED);
         assertThat(preservedClosed.getMessages()).hasSize(2);
     }

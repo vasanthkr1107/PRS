@@ -1,5 +1,6 @@
 package com.pugazhtex.service;
 
+import com.pugazhtex.dto.PageResponse;
 import com.pugazhtex.dto.ProductDto.*;
 import com.pugazhtex.exception.ResourceNotFoundException;
 import com.pugazhtex.model.Category;
@@ -8,12 +9,12 @@ import com.pugazhtex.model.ProductImage;
 import com.pugazhtex.repository.CategoryRepository;
 import com.pugazhtex.repository.ProductImageRepository;
 import com.pugazhtex.repository.ProductRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -33,25 +34,45 @@ public class ProductService {
         this.productImageRepository = productImageRepository;
     }
 
-    public List<ProductResponse> getAllProducts(String categoryId, Boolean inStockOnly, Boolean featuredOnly, Boolean trendingOnly) {
-        List<Product> list;
+    public PageResponse<ProductResponse> getAllProducts(
+            String categoryId,
+            Boolean inStockOnly,
+            Boolean featuredOnly,
+            Boolean trendingOnly,
+            Pageable pageable) {
+        Page<Product> page;
         if (categoryId != null && !categoryId.trim().isEmpty() && !"all".equalsIgnoreCase(categoryId)) {
-            list = productRepository.findByCategory_Id(categoryId.trim());
+            page = productRepository.findByCategory_Id(categoryId.trim(), pageable);
         } else if (Boolean.TRUE.equals(featuredOnly)) {
-            list = productRepository.findByIsFeaturedTrue();
+            page = productRepository.findByIsFeaturedTrue(pageable);
         } else if (Boolean.TRUE.equals(trendingOnly)) {
-            list = productRepository.findByIsTrendingTrue();
+            page = productRepository.findByIsTrendingTrue(pageable);
         } else if (Boolean.TRUE.equals(inStockOnly)) {
-            list = productRepository.findByInStockTrue();
+            page = productRepository.findByInStockTrue(pageable);
         } else {
-            list = productRepository.findAll();
+            page = productRepository.findAll(pageable);
         }
 
-        return list.stream().map(ProductResponse::new).collect(Collectors.toList());
+        List<Product> products = page.getContent();
+        if (products.isEmpty()) {
+            return PageResponse.of(page, Collections.emptyList());
+        }
+
+        List<String> ids = products.stream().map(Product::getId).collect(Collectors.toList());
+        Map<String, List<ProductImage>> imagesByProductId = productImageRepository
+                .findByProduct_IdInOrderByIsPrimaryDescDisplayOrderAsc(ids)
+                .stream()
+                .collect(Collectors.groupingBy(ProductImage::getProductId));
+
+        List<ProductResponse> responses = products.stream()
+                .map(p -> new ProductResponse(p, imagesByProductId.getOrDefault(p.getId(), Collections.emptyList())))
+                .collect(Collectors.toList());
+
+        return PageResponse.of(page, responses);
     }
 
     public ProductResponse getProductById(String id) {
-        Product p = productRepository.findById(id)
+        Product p = productRepository.findDetailById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", "ID", id));
         return new ProductResponse(p);
     }
@@ -78,12 +99,12 @@ public class ProductService {
         // Save Gallery Images
         saveGalleryImages(saved, req.getGallery(), req.getImage());
 
-        return new ProductResponse(productRepository.findById(saved.getId()).orElse(saved));
+        return new ProductResponse(productRepository.findDetailById(saved.getId()).orElse(saved));
     }
 
     @Transactional
     public ProductResponse updateProduct(String id, ProductUpsertRequest req) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findDetailById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", "ID", id));
 
         Category category = categoryRepository.findById(req.getCategoryId())
@@ -93,7 +114,7 @@ public class ProductService {
         Product saved = productRepository.save(product);
 
         // Preserve existing uploaded product images unless explicitly removed via image API
-        return new ProductResponse(productRepository.findById(saved.getId()).orElse(saved));
+        return new ProductResponse(productRepository.findDetailById(saved.getId()).orElse(saved));
     }
 
     @Transactional

@@ -1,6 +1,7 @@
 package com.pugazhtex.config;
 
 import com.pugazhtex.model.Role;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,9 +21,11 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
+    private final UserSessionCache userSessionCache;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils) {
+    public JwtAuthenticationFilter(JwtUtils jwtUtils, UserSessionCache userSessionCache) {
         this.jwtUtils = jwtUtils;
+        this.userSessionCache = userSessionCache;
     }
 
     @Override
@@ -33,22 +36,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = parseJwt(request);
         if (token != null && jwtUtils.validateToken(token)) {
-            String email = jwtUtils.getEmailFromToken(token);
-            Role role = jwtUtils.getRoleFromToken(token);
-            Long userId = jwtUtils.getUserIdFromToken(token);
+            Claims claims = jwtUtils.getClaims(token);
+            String email = claims.getSubject();
+            String roleStr = claims.get("role", String.class);
+            Object userIdObj = claims.get("userId");
+            Object tokenVersionObj = claims.get("tokenVersion");
 
-            SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + role.name());
+            Long userId = (userIdObj instanceof Number) ? ((Number) userIdObj).longValue() : null;
+            Integer tokenVersion = (tokenVersionObj instanceof Number) ? ((Number) tokenVersionObj).intValue() : null;
 
-            // Principal holds email, details holds userId
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(email, null, Collections.singletonList(authority));
-            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            if (userId != null && roleStr != null && tokenVersion != null) {
+                UserSessionCache.UserSessionState sessionState = userSessionCache.getSessionState(userId);
+                if (sessionState != null
+                        && sessionState.tokenVersion() == tokenVersion
+                        && "ACTIVE".equalsIgnoreCase(sessionState.accountStatus())) {
 
-            // Set userId as custom attribute on request so controllers/services can easily access it
-            request.setAttribute("authenticatedUserId", userId);
-            request.setAttribute("authenticatedRole", role);
+                    Role role = Role.valueOf(roleStr);
+                    SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + role.name());
 
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(email, null, Collections.singletonList(authority));
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+                    request.setAttribute("authenticatedUserId", userId);
+                    request.setAttribute("authenticatedRole", role);
+
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
+            }
         }
 
         filterChain.doFilter(request, response);

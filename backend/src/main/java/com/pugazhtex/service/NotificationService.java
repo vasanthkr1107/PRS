@@ -6,8 +6,10 @@ import com.pugazhtex.repository.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -56,7 +58,8 @@ public class NotificationService {
                     deliveryLabel
             );
 
-            log.info("Dispatching SMS/WhatsApp notification to Admin Mobile [{}]:\n{}", adminMobile, message);
+            log.info("Dispatched admin notification for orderId={} reference={}", order.getId(), order.getOrderReference());
+            log.debug("Notification payload prepared for orderId={} type={}", order.getId(), deliveryLabel);
 
             Notification notification = new Notification(
                     "ORDER_ADMIN_MOBILE",
@@ -71,12 +74,18 @@ public class NotificationService {
             notificationRepository.save(notification);
 
         } catch (Exception e) {
-            log.error("Failed to record order notification: {}", e.getMessage(), e);
+            log.error("Failed to record order notification for orderId={}: {}", order != null ? order.getId() : null, e.getMessage(), e);
             // Non-blocking: order creation in MySQL must not fail if notification service encounters an issue
         }
     }
 
+    @Transactional(readOnly = true)
     public List<Notification> getAllNotifications() {
         return notificationRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Notification> getAllNotifications(Pageable pageable) {
+        return notificationRepository.findAllByOrderByCreatedAtDesc(pageable);
     }
 }

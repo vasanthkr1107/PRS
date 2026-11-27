@@ -1,5 +1,6 @@
 import { PRODUCTS, formatPrice } from "../data/products.js";
 import { GOOGLE_REVIEWS, getReviewStats, getVisitorReviews } from "../services/reviews.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 const PHONE = "+919443118717";
 const ADDRESS = "2/3/1, Raja Veethi Road, Omalur VIA, Chinthamaniyur, Tamil Nadu 636455";
@@ -412,20 +413,25 @@ export function renderHomePage() {
 }
 
 function renderProductCard(p) {
+  const safeId = escapeHtml(p.id);
+  const safeName = escapeHtml(p.name);
+  const safeImage = escapeHtml(p.image);
+  const safeTag = escapeHtml(p.tag);
+  const safeCategoryLabel = escapeHtml(p.categoryLabel);
   return `
-    <article class="product-card" data-product-id="${p.id}">
+    <article class="product-card" data-product-id="${safeId}">
       <div class="product-card-media">
-        <img src="${p.image}" alt="${p.name}" loading="lazy" />
-        <span class="product-tag">${p.tag}</span>
-        <a class="product-view-btn" href="#/product/${p.id}" aria-label="View details of ${p.name}">
+        <img src="${safeImage}" alt="${safeName}" loading="lazy" />
+        <span class="product-tag">${safeTag}</span>
+        <a class="product-view-btn" href="#/product/${encodeURIComponent(p.id)}" aria-label="View details of ${safeName}">
           <span>View Details</span>
           <span aria-hidden="true">↗</span>
         </a>
       </div>
       <div class="product-card-body">
-        <span class="product-cat-label">${p.categoryLabel}</span>
+        <span class="product-cat-label">${safeCategoryLabel}</span>
         <h3 class="product-title">
-          <a href="#/product/${p.id}">${p.name}</a>
+          <a href="#/product/${encodeURIComponent(p.id)}">${safeName}</a>
         </h3>
         <div class="product-price-row">
           <strong class="product-price">${formatPrice(p.price)}</strong>
@@ -451,12 +457,12 @@ export function initHomeEvents() {
     const rev = GOOGLE_REVIEWS[index];
     slideTarget.innerHTML = `
       <div class="review-stars-row">★★★★★ <span class="verified-badge">✓ Google Verified</span></div>
-      <blockquote class="review-quote-text">“${rev.quote}”</blockquote>
+      <blockquote class="review-quote-text">“${escapeHtml(rev.quote)}”</blockquote>
       <div class="review-author-row">
-        <span class="review-avatar-char">${rev.name.charAt(0)}</span>
+        <span class="review-avatar-char">${escapeHtml((rev.name || "C").charAt(0))}</span>
         <div>
-          <strong class="author-name">${rev.name}</strong>
-          <small class="author-context">${rev.context}</small>
+          <strong class="author-name">${escapeHtml(rev.name)}</strong>
+          <small class="author-context">${escapeHtml(rev.context)}</small>
         </div>
       </div>
     `;

@@ -17,9 +17,15 @@ public class OrderItem {
     @JsonIgnore
     private Order order;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @Column(name = "order_id", insertable = false, updatable = false)
+    private Long orderId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
+
+    @Column(name = "product_id", insertable = false, updatable = false)
+    private String productId;
 
     @Column(name = "product_name", nullable = false, length = 200)
     private String productName;
@@ -54,8 +60,12 @@ public class OrderItem {
     public Order getOrder() { return order; }
     public void setOrder(Order order) { this.order = order; }
 
+    public Long getOrderId() { return orderId != null ? orderId : (order != null ? order.getId() : null); }
+
     public Product getProduct() { return product; }
     public void setProduct(Product product) { this.product = product; }
+
+    public String getProductId() { return productId != null ? productId : (product != null ? product.getId() : null); }
 
     public String getProductName() { return productName; }
     public void setProductName(String productName) { this.productName = productName; }

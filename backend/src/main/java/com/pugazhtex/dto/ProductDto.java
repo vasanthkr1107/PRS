@@ -3,6 +3,7 @@ package com.pugazhtex.dto;
 import com.pugazhtex.model.Product;
 import com.pugazhtex.model.ProductImage;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -30,7 +31,7 @@ public class ProductDto {
 
         public ProductImageResponse(ProductImage img) {
             this.id = img.getId();
-            this.productId = img.getProduct() != null ? img.getProduct().getId() : null;
+            this.productId = img.getProductId();
             this.fileName = img.getFileName();
             this.imageUrl = img.getImageUrl();
             this.contentType = img.getContentType();
@@ -89,6 +90,10 @@ public class ProductDto {
         public ProductResponse() {}
 
         public ProductResponse(Product p) {
+            this(p, p.getGallery());
+        }
+
+        public ProductResponse(Product p, List<ProductImage> preloadedImages) {
             this.id = p.getId();
             this.name = p.getName();
             if (p.getCategory() != null) {
@@ -113,8 +118,8 @@ public class ProductDto {
             this.isTrending = p.getIsTrending();
             this.rating = p.getRating();
             this.reviewsCount = p.getReviewsCount();
-            if (p.getGallery() != null && !p.getGallery().isEmpty()) {
-                List<ProductImage> ordered = p.getGallery().stream()
+            if (preloadedImages != null && !preloadedImages.isEmpty()) {
+                List<ProductImage> ordered = preloadedImages.stream()
                         .sorted(Comparator
                                 .comparing((ProductImage img) -> Boolean.TRUE.equals(img.getIsPrimary()) ? 0 : 1)
                                 .thenComparing(img -> img.getDisplayOrder() != null ? img.getDisplayOrder() : 999))
@@ -220,6 +225,7 @@ public class ProductDto {
         @DecimalMin(value = "0.0", inclusive = false, message = "Price must be greater than zero")
         private BigDecimal price;
 
+        @DecimalMin(value = "0.0", message = "Discount price cannot be negative")
         private BigDecimal discountPrice;
         private String tag;
 
@@ -234,6 +240,8 @@ public class ProductDto {
         private String length;
         private String care;
         private String origin;
+
+        @Min(value = 0, message = "Stock quantity cannot be negative")
         private Integer stockQuantity = 10;
         private Boolean inStock = true;
         private Boolean isFeatured = false;

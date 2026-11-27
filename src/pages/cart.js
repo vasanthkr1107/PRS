@@ -1,6 +1,7 @@
 import { getCart, updateQuantity, removeFromCart, getCartSubtotal, clearCart } from "../services/cart.js";
 import { formatPrice } from "../data/products.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 export function renderCartPage() {
   const cart = getCart();
@@ -40,18 +41,18 @@ export function renderCartPage() {
                 ${cart
                   .map(
                     (item) => `
-                  <article class="cart-item-card" data-product-id="${item.productId}">
+                  <article class="cart-item-card" data-product-id="${escapeHtml(item.productId)}">
                     <div class="cart-item-thumb">
-                      <img src="${item.product.image}" alt="${item.product.name}" />
+                      <img src="${escapeHtml(item.product.image)}" alt="${escapeHtml(item.product.name)}" />
                     </div>
 
                     <div class="cart-item-info">
                       <div class="cart-item-top">
-                        <span class="cart-item-cat">${item.product.categoryLabel}</span>
+                        <span class="cart-item-cat">${escapeHtml(item.product.categoryLabel)}</span>
                         <h3 class="cart-item-title">
-                          <a href="#/product/${item.productId}">${item.product.name}</a>
+                          <a href="#/product/${encodeURIComponent(item.productId)}">${escapeHtml(item.product.name)}</a>
                         </h3>
-                        <p class="cart-item-spec">${item.product.fabric}</p>
+                        <p class="cart-item-spec">${escapeHtml(item.product.fabric)}</p>
                       </div>
 
                       <div class="cart-item-bottom">
@@ -61,9 +62,9 @@ export function renderCartPage() {
                         </div>
 
                         <div class="cart-item-qty-control">
-                          <button class="cart-qty-btn" type="button" data-action="decrease" data-id="${item.productId}" aria-label="Decrease quantity">−</button>
-                          <span class="cart-qty-val">${item.qty}</span>
-                          <button class="cart-qty-btn" type="button" data-action="increase" data-id="${item.productId}" aria-label="Increase quantity">+</button>
+                          <button class="cart-qty-btn" type="button" data-action="decrease" data-id="${escapeHtml(item.productId)}" aria-label="Decrease quantity">−</button>
+                          <span class="cart-qty-val">${escapeHtml(item.qty)}</span>
+                          <button class="cart-qty-btn" type="button" data-action="increase" data-id="${escapeHtml(item.productId)}" aria-label="Increase quantity">+</button>
                         </div>
 
                         <div class="cart-item-total">
@@ -71,7 +72,7 @@ export function renderCartPage() {
                           <strong>${formatPrice(item.product.price * item.qty)}</strong>
                         </div>
 
-                        <button class="cart-item-remove-btn" type="button" data-action="remove" data-id="${item.productId}" aria-label="Remove item">
+                        <button class="cart-item-remove-btn" type="button" data-action="remove" data-id="${escapeHtml(item.productId)}" aria-label="Remove item">
                           Remove
                         </button>
                       </div>

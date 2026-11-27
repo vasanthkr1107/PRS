@@ -4,6 +4,7 @@ import com.pugazhtex.model.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -14,32 +15,50 @@ import java.util.Date;
 @Component
 public class JwtUtils {
 
-    private final SecretKey key;
-    private final long expirationMs;
+    public static final long DEFAULT_MEMBER_EXPIRATION_MS = 8L * 60 * 60 * 1000; // 8 hours
+    public static final long DEFAULT_ADMIN_EXPIRATION_MS = 2L * 60 * 60 * 1000;  // 2 hours
 
+    private final SecretKey key;
+    private final long memberExpirationMs;
+    private final long adminExpirationMs;
+
+    @Autowired
     public JwtUtils(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms}") long expirationMs) {
-        // Ensure secret is at least 32 bytes for HMAC-SHA
+            @Value("${app.jwt.member-expiration-ms:28800000}") long memberExpirationMs,
+            @Value("${app.jwt.admin-expiration-ms:7200000}") long adminExpirationMs) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("APP_JWT_SECRET must be configured and non-empty.");
+        }
         byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (secretBytes.length < 32) {
-            byte[] padded = new byte[32];
-            System.arraycopy(secretBytes, 0, padded, 0, secretBytes.length);
-            this.key = Keys.hmacShaKeyFor(padded);
-        } else {
-            this.key = Keys.hmacShaKeyFor(secretBytes);
+            throw new IllegalArgumentException(
+                    "APP_JWT_SECRET must be at least 32 bytes (256 bits) for HMAC-SHA256 signing; got " + secretBytes.length + " bytes."
+            );
         }
-        this.expirationMs = expirationMs;
+        this.key = Keys.hmacShaKeyFor(secretBytes);
+        this.memberExpirationMs = memberExpirationMs;
+        this.adminExpirationMs = adminExpirationMs;
+    }
+
+    public JwtUtils(String secret, long expirationMs) {
+        this(secret, expirationMs, expirationMs);
     }
 
     public String generateToken(Long userId, String email, Role role) {
+        return generateToken(userId, email, role, 0);
+    }
+
+    public String generateToken(Long userId, String email, Role role, int tokenVersion) {
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + expirationMs);
+        long ttlMs = (role == Role.ADMIN) ? adminExpirationMs : memberExpirationMs;
+        Date expiryDate = new Date(now.getTime() + ttlMs);
 
         return Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
                 .claim("role", role.name())
+                .claim("tokenVersion", tokenVersion)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(key)
@@ -74,5 +93,13 @@ public class JwtUtils {
     public Role getRoleFromToken(String token) {
         String roleStr = (String) getClaims(token).get("role");
         return Role.valueOf(roleStr);
+    }
+
+    public Integer getTokenVersionFromToken(String token) {
+        Object val = getClaims(token).get("tokenVersion");
+        if (val instanceof Number) {
+            return ((Number) val).intValue();
+        }
+        return null;
     }
 }

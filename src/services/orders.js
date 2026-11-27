@@ -36,14 +36,26 @@ export async function getOrderById(orderId) {
 }
 
 // Admin APIs
-export async function getAllOrders(status) {
+export async function getAllOrders(status = null, page = 0, size = 20) {
   try {
-    const query = status ? `?status=${encodeURIComponent(status)}` : "";
-    const res = await apiGet(`/api/admin/orders${query}`);
-    return res || [];
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    params.set("page", String(page));
+    params.set("size", String(size));
+    const res = await apiGet(`/api/admin/orders?${params.toString()}`);
+    if (Array.isArray(res)) {
+      return { content: res, page: 0, size: res.length || size, totalElements: res.length, totalPages: 1 };
+    }
+    return {
+      content: Array.isArray(res?.content) ? res.content : [],
+      page: Number(res?.page ?? page),
+      size: Number(res?.size ?? size),
+      totalElements: Number(res?.totalElements ?? 0),
+      totalPages: Number(res?.totalPages ?? 0)
+    };
   } catch (err) {
     console.error("getAllOrders error:", err);
-    return [];
+    return { content: [], page: 0, size, totalElements: 0, totalPages: 0 };
   }
 }
 

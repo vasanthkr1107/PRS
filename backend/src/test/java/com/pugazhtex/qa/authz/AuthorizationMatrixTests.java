@@ -182,7 +182,7 @@ public class AuthorizationMatrixTests extends BaseQaTest {
 
         mockMvc.perform(delete("/api/cart/items/" + cartItemId)
                         .header("Authorization", "Bearer " + memberB.token()))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.pugazhtex.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -20,6 +21,7 @@ public class User {
     @Column(nullable = false, unique = true, length = 20)
     private String phone;
 
+    @JsonIgnore
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -29,6 +31,9 @@ public class User {
 
     @Column(name = "account_status", nullable = false, length = 30)
     private String accountStatus = "ACTIVE";
+
+    @Column(name = "token_version", nullable = false)
+    private Integer tokenVersion = 0;
 
     @Column(name = "admin_single_flag", insertable = false, updatable = false)
     private Byte adminSingleFlag;
@@ -70,6 +75,10 @@ public class User {
 
     public String getAccountStatus() { return accountStatus; }
     public void setAccountStatus(String accountStatus) { this.accountStatus = accountStatus; }
+
+    public Integer getTokenVersion() { return tokenVersion != null ? tokenVersion : 0; }
+    public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion != null ? tokenVersion : 0; }
+    public void incrementTokenVersion() { this.tokenVersion = getTokenVersion() + 1; }
 
     public Byte getAdminSingleFlag() { return adminSingleFlag; }
 

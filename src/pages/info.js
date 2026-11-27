@@ -1,5 +1,6 @@
 import { GOOGLE_REVIEWS, getVisitorReviews, addVisitorReview, getReviewStats } from "../services/reviews.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 const PHONE = "+919443118717";
 const ADDRESS = "2/3/1, Raja Veethi Road, Omalur VIA, Chinthamaniyur, Tamil Nadu 636455";
@@ -193,12 +194,12 @@ export function renderReviewsPage() {
               (r) => `
               <div class="google-rev-card">
                 <div class="rev-stars">★★★★★ <span class="badge-verified">✓ Google Verified</span></div>
-                <blockquote class="rev-quote">“${r.quote}”</blockquote>
+                <blockquote class="rev-quote">“${escapeHtml(r.quote)}”</blockquote>
                 <div class="rev-meta">
-                  <span class="rev-avatar">${r.name.charAt(0)}</span>
+                  <span class="rev-avatar">${escapeHtml((r.name || "C").charAt(0))}</span>
                   <div>
-                    <strong>${r.name}</strong>
-                    <small>${r.context}</small>
+                    <strong>${escapeHtml(r.name)}</strong>
+                    <small>${escapeHtml(r.context)}</small>
                   </div>
                 </div>
               </div>
@@ -250,18 +251,19 @@ export function renderReviewsPage() {
                 visitorReviews.length === 0
                   ? `<p class="empty-feed-text">Be the first community visitor to leave a review!</p>`
                   : visitorReviews
-                      .map(
-                        (r) => `
+                      .map((r) => {
+                        const rating = Math.max(0, Math.min(5, Number(r.rating) || 0));
+                        return `
                     <div class="community-rev-card">
                       <div class="rev-stars">
-                        ${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}
+                        ${"★".repeat(rating)}${"☆".repeat(5 - rating)}
                         <span class="rev-date">${new Date(r.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}</span>
                       </div>
-                      <p class="community-rev-quote">“${r.text}”</p>
-                      <strong>${r.name}</strong>
+                      <p class="community-rev-quote">“${escapeHtml(r.text)}”</p>
+                      <strong>${escapeHtml(r.name)}</strong>
                     </div>
-                  `
-                      )
+                  `;
+                      })
                       .join("")
               }
             </div>

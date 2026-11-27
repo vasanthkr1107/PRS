@@ -1,12 +1,14 @@
 package com.pugazhtex.controller;
 
 import com.pugazhtex.dto.EnquiryDto.*;
+import com.pugazhtex.dto.PageResponse;
 import com.pugazhtex.model.EnquiryStatus;
 import com.pugazhtex.model.Role;
 import com.pugazhtex.service.EnquiryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,9 +33,12 @@ public class EnquiryController {
     }
 
     @GetMapping("/api/enquiries/my")
-    public ResponseEntity<List<EnquiryResponse>> getMyEnquiries(HttpServletRequest request) {
+    public ResponseEntity<PageResponse<EnquiryResponse>> getMyEnquiries(
+            HttpServletRequest request,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         Long userId = (Long) request.getAttribute("authenticatedUserId");
-        return ResponseEntity.ok(enquiryService.getMyEnquiries(userId));
+        return ResponseEntity.ok(enquiryService.getMyEnquiries(userId, PageResponse.toPageable(page, size)));
     }
 
     @GetMapping("/api/enquiries/{id}")
@@ -55,17 +60,22 @@ public class EnquiryController {
     }
 
     // Admin Enquiry Endpoints
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/api/admin/enquiries")
-    public ResponseEntity<List<EnquiryResponse>> getAllEnquiries(
-            @RequestParam(required = false) EnquiryStatus status) {
-        return ResponseEntity.ok(enquiryService.getAllEnquiries(status));
+    public ResponseEntity<PageResponse<EnquiryResponse>> getAllEnquiries(
+            @RequestParam(required = false) EnquiryStatus status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(enquiryService.getAllEnquiries(status, PageResponse.toPageable(page, size)));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/api/admin/enquiries/{id}")
     public ResponseEntity<EnquiryResponse> getAdminEnquiryById(@PathVariable Long id) {
         return ResponseEntity.ok(enquiryService.getAdminEnquiryById(id));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/admin/enquiries/{id}/reply")
     public ResponseEntity<EnquiryResponse> adminReply(
             HttpServletRequest request,
@@ -75,6 +85,7 @@ public class EnquiryController {
         return ResponseEntity.ok(enquiryService.adminReply(id, adminUserId, req));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/api/admin/enquiries/{id}/status")
     public ResponseEntity<EnquiryResponse> updateEnquiryStatusPut(
             @PathVariable Long id,
@@ -83,6 +94,7 @@ public class EnquiryController {
         return ResponseEntity.ok(enquiryService.rejectManualStatusChange(id));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/api/admin/enquiries/{id}/status")
     public ResponseEntity<EnquiryResponse> updateEnquiryStatusPatch(
             @PathVariable Long id,

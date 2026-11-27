@@ -17,7 +17,10 @@ public class EnquiryMessage {
     @JsonIgnore
     private Enquiry enquiry;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @Column(name = "enquiry_id", insertable = false, updatable = false)
+    private Long enquiryId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sender_id", nullable = false)
     private User sender;
 
@@ -49,6 +52,8 @@ public class EnquiryMessage {
 
     public Enquiry getEnquiry() { return enquiry; }
     public void setEnquiry(Enquiry enquiry) { this.enquiry = enquiry; }
+
+    public Long getEnquiryId() { return enquiryId != null ? enquiryId : (enquiry != null ? enquiry.getId() : null); }
 
     public User getSender() { return sender; }
     public void setSender(User sender) { this.sender = sender; }

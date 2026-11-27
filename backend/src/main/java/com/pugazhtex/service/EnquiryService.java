@@ -1,11 +1,14 @@
 package com.pugazhtex.service;
 
 import com.pugazhtex.dto.EnquiryDto.*;
+import com.pugazhtex.dto.PageResponse;
 import com.pugazhtex.exception.ResourceNotFoundException;
 import com.pugazhtex.model.*;
 import com.pugazhtex.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -84,16 +89,14 @@ public class EnquiryService {
     }
 
     @Transactional(readOnly = true)
-    public List<EnquiryResponse> getMyEnquiries(Long userId) {
-        return enquiryRepository.findByUser_IdOrderByCreatedAtDesc(userId)
-                .stream()
-                .map(EnquiryResponse::new)
-                .collect(Collectors.toList());
+    public PageResponse<EnquiryResponse> getMyEnquiries(Long userId, Pageable pageable) {
+        Page<Enquiry> page = enquiryRepository.findByUser_IdOrderByCreatedAtDesc(userId, pageable);
+        return PageResponse.of(page, mapEnquiriesWithBatchMessages(page.getContent()));
     }
 
     @Transactional(readOnly = true)
     public EnquiryResponse getEnquiryById(Long enquiryId, Long currentUserId, Role currentUserRole) {
-        Enquiry enquiry = enquiryRepository.findById(enquiryId)
+        Enquiry enquiry = enquiryRepository.findDetailById(enquiryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Enquiry", "ID", enquiryId));
 
         if (currentUserRole == Role.MEMBER && !enquiry.getUser().getId().equals(currentUserId)) {
@@ -141,17 +144,32 @@ public class EnquiryService {
 
     // Admin Operations
     @Transactional(readOnly = true)
-    public List<EnquiryResponse> getAllEnquiries(EnquiryStatus status) {
-        List<Enquiry> list = (status != null)
-                ? enquiryRepository.findByStatusOrderByCreatedAtDesc(status)
-                : enquiryRepository.findAllByOrderByCreatedAtDesc();
+    public PageResponse<EnquiryResponse> getAllEnquiries(EnquiryStatus status, Pageable pageable) {
+        Page<Enquiry> page = (status != null)
+                ? enquiryRepository.findByStatusOrderByCreatedAtDesc(status, pageable)
+                : enquiryRepository.findAllByOrderByCreatedAtDesc(pageable);
 
-        return list.stream().map(EnquiryResponse::new).collect(Collectors.toList());
+        return PageResponse.of(page, mapEnquiriesWithBatchMessages(page.getContent()));
+    }
+
+    private List<EnquiryResponse> mapEnquiriesWithBatchMessages(List<Enquiry> enquiries) {
+        if (enquiries == null || enquiries.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> ids = enquiries.stream().map(Enquiry::getId).collect(Collectors.toList());
+        Map<Long, List<EnquiryMessage>> messagesByEnquiryId = enquiryMessageRepository
+                .findByEnquiry_IdInOrderByCreatedAtAsc(ids)
+                .stream()
+                .collect(Collectors.groupingBy(EnquiryMessage::getEnquiryId));
+
+        return enquiries.stream()
+                .map(e -> new EnquiryResponse(e, messagesByEnquiryId.getOrDefault(e.getId(), Collections.emptyList())))
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public EnquiryResponse getAdminEnquiryById(Long enquiryId) {
-        Enquiry enquiry = enquiryRepository.findById(enquiryId)
+        Enquiry enquiry = enquiryRepository.findDetailById(enquiryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Enquiry", "ID", enquiryId));
         return new EnquiryResponse(enquiry);
     }

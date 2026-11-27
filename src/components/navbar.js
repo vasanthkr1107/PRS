@@ -1,5 +1,6 @@
 import { getCurrentUser, isAdmin, isMember, subscribeAuth, logout } from "../services/auth.js";
 import { getCartCount, subscribeCart } from "../services/cart.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 const PHONE = "+919443118717";
 const PHONE_DISPLAY = "094431 18717";
@@ -13,6 +14,10 @@ export function renderNavbar(currentPath = "") {
   const displayName = user ? (user.fullName || user.name || "Member") : "";
   const userInitial = displayName ? displayName.charAt(0).toUpperCase() : "U";
   const firstName = displayName ? displayName.split(" ")[0] : "";
+  const safeDisplayName = escapeHtml(displayName);
+  const safeUserInitial = escapeHtml(userInitial);
+  const safeFirstName = escapeHtml(firstName);
+  const safeUserEmail = escapeHtml(user?.email || "");
 
   return `
     <div class="announcement-bar">
@@ -78,9 +83,9 @@ export function renderNavbar(currentPath = "") {
               `
                 : `
                 <div class="nav-auth-cluster">
-                  <a class="nav-account-btn ${currentPath.startsWith("/account") ? "is-active" : ""}" href="#/account" aria-label="My Account, signed in as ${displayName}">
-                    <span class="account-avatar">${userInitial}</span>
-                    <span class="account-name-short">${firstName}</span>
+                  <a class="nav-account-btn ${currentPath.startsWith("/account") ? "is-active" : ""}" href="#/account" aria-label="My Account, signed in as ${safeDisplayName}">
+                    <span class="account-avatar">${safeUserInitial}</span>
+                    <span class="account-name-short">${safeFirstName}</span>
                   </a>
                   <button class="nav-logout-btn" id="nav-logout-trigger" type="button" title="Sign Out">
                     <span class="logout-icon" aria-hidden="true">🚪</span>
@@ -152,10 +157,10 @@ export function renderNavbar(currentPath = "") {
           isAuth
             ? `
           <div class="drawer-user-info">
-            <span class="account-avatar">${adminUser ? "🛡️" : userInitial}</span>
+            <span class="account-avatar">${adminUser ? "🛡️" : safeUserInitial}</span>
             <div>
-              <strong>${displayName}</strong>
-              <small>${adminUser ? "Authorized Administrator" : user.email}</small>
+              <strong>${safeDisplayName}</strong>
+              <small>${adminUser ? "Authorized Administrator" : safeUserEmail}</small>
             </div>
           </div>
           <button class="button button--outline-burgundy button--block drawer-logout-btn" id="drawer-logout-trigger" type="button">

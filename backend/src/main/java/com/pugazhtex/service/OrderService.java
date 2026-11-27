@@ -1,17 +1,20 @@
 package com.pugazhtex.service;
 
 import com.pugazhtex.dto.OrderDto.*;
+import com.pugazhtex.dto.PageResponse;
+import com.pugazhtex.exception.OutOfStockException;
 import com.pugazhtex.exception.ResourceNotFoundException;
 import com.pugazhtex.model.*;
 import com.pugazhtex.repository.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,34 +58,25 @@ public class OrderService {
             throw new IllegalArgumentException("Your shopping cart is empty");
         }
 
-        // Validate stock and calculate exact subtotal using live MySQL prices
-        BigDecimal subtotal = BigDecimal.ZERO;
-        List<OrderItem> orderItemsToSave = new ArrayList<>();
+        // Sort cart items by productId to acquire row locks in deterministic order and avoid deadlocks
+        List<CartItem> sortedItems = new ArrayList<>(cart.getItems());
+        sortedItems.sort(Comparator.comparing(ci -> ci.getProduct().getId()));
 
-        for (CartItem cartItem : cart.getItems()) {
+        // Atomically decrement stock and calculate exact subtotal using live MySQL prices
+        BigDecimal subtotal = BigDecimal.ZERO;
+
+        for (CartItem cartItem : sortedItems) {
             Product product = productRepository.findById(cartItem.getProduct().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Product not found: " + cartItem.getProduct().getId()));
 
-            if (!Boolean.TRUE.equals(product.getInStock())) {
-                throw new IllegalArgumentException("Product '" + product.getName() + "' is currently out of stock");
-            }
-
-            if (product.getStockQuantity() != null && product.getStockQuantity() < cartItem.getQuantity()) {
-                throw new IllegalArgumentException("Insufficient stock for '" + product.getName() + "'. Available: " + product.getStockQuantity());
+            int updated = productRepository.decrementStock(product.getId(), cartItem.getQuantity());
+            if (updated == 0) {
+                throw new OutOfStockException(product.getName() + " is out of stock");
             }
 
             BigDecimal unitPrice = product.getPrice();
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(cartItem.getQuantity()));
             subtotal = subtotal.add(lineTotal);
-
-            // Deduct stock quantity safely
-            if (product.getStockQuantity() != null) {
-                product.setStockQuantity(product.getStockQuantity() - cartItem.getQuantity());
-                if (product.getStockQuantity() == 0) {
-                    product.setInStock(false);
-                }
-                productRepository.save(product);
-            }
         }
 
         BigDecimal shippingFee = BigDecimal.ZERO; // Free delivery / boutique courtesy
@@ -140,15 +134,13 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getMyOrders(Long userId) {
-        return orderRepository.findByUser_IdOrderByCreatedAtDesc(userId)
-                .stream()
-                .map(OrderResponse::new)
-                .collect(Collectors.toList());
+        List<Order> orders = orderRepository.findByUser_IdOrderByCreatedAtDesc(userId);
+        return mapOrdersWithBatchItems(orders);
     }
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long orderId, Long currentUserId, Role currentUserRole) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findDetailById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "ID", orderId));
 
         // Enforce data privacy: member can only view their own order
@@ -161,12 +153,27 @@ public class OrderService {
 
     // Admin Operations
     @Transactional(readOnly = true)
-    public List<OrderResponse> getAllOrders(OrderStatus status) {
-        List<Order> list = (status != null)
-                ? orderRepository.findByStatusOrderByCreatedAtDesc(status)
-                : orderRepository.findAllByOrderByCreatedAtDesc();
+    public PageResponse<OrderResponse> getAllOrders(OrderStatus status, Pageable pageable) {
+        Page<Order> page = (status != null)
+                ? orderRepository.findByStatusOrderByCreatedAtDesc(status, pageable)
+                : orderRepository.findAllByOrderByCreatedAtDesc(pageable);
 
-        return list.stream().map(OrderResponse::new).collect(Collectors.toList());
+        List<OrderResponse> content = mapOrdersWithBatchItems(page.getContent());
+        return PageResponse.of(page, content);
+    }
+
+    private List<OrderResponse> mapOrdersWithBatchItems(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrder_IdIn(orderIds)
+                .stream()
+                .collect(Collectors.groupingBy(OrderItem::getOrderId));
+
+        return orders.stream()
+                .map(o -> new OrderResponse(o, itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList())))
+                .collect(Collectors.toList());
     }
 
     @Transactional
@@ -208,18 +215,14 @@ public class OrderService {
             order.setAdminNotes(req.getAdminNotes());
         }
 
-        // Automatic Stock Restoring when Order transitions to CANCELLED
+        // Automatic atomic stock restoring when Order transitions to CANCELLED (sorted by productId)
         if (targetStatus == OrderStatus.CANCELLED) {
-            for (OrderItem item : order.getItems()) {
-                if (item.getProduct() != null) {
-                    Product prod = item.getProduct();
-                    int restoredStock = prod.getStockQuantity() + item.getQuantity();
-                    prod.setStockQuantity(restoredStock);
-                    if (restoredStock > 0) {
-                        prod.setInStock(true);
-                    }
-                    productRepository.save(prod);
-                }
+            List<OrderItem> restockItems = order.getItems().stream()
+                    .filter(item -> item.getProductId() != null)
+                    .sorted(Comparator.comparing(OrderItem::getProductId))
+                    .collect(Collectors.toList());
+            for (OrderItem item : restockItems) {
+                productRepository.incrementStock(item.getProductId(), item.getQuantity());
             }
         }
 

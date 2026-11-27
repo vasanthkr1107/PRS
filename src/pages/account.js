@@ -4,6 +4,7 @@ import { getMyEnquiries, sendCustomerMessage } from "../services/enquiries.js";
 import { getWishlist, removeFromWishlist, addToCart, getCartCount } from "../services/cart.js";
 import { formatPrice } from "../data/products.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 export function renderAccountPage(activeTab = "overview") {
   const user = getCurrentUser();
@@ -13,8 +14,8 @@ export function renderAccountPage(activeTab = "overview") {
 
   const wishlist = getWishlist();
   const cartCount = getCartCount();
-  const userInitial = user.fullName ? user.fullName.charAt(0).toUpperCase() : (user.name ? user.name.charAt(0).toUpperCase() : "U");
-  const displayName = user.fullName || user.name || "Silk Club Member";
+  const userInitial = escapeHtml(user.fullName ? user.fullName.charAt(0).toUpperCase() : (user.name ? user.name.charAt(0).toUpperCase() : "U"));
+  const displayName = escapeHtml(user.fullName || user.name || "Silk Club Member");
 
   return `
     <div class="page-account" id="top">
@@ -25,7 +26,7 @@ export function renderAccountPage(activeTab = "overview") {
           <div class="account-user-meta">
             <span class="account-badge-pill">Boutique Silk Club Member</span>
             <h1 class="account-welcome-name">Vanakkam, ${displayName}</h1>
-            <p class="account-contact-line">${user.email} · +91 ${user.phone}</p>
+            <p class="account-contact-line">${escapeHtml(user.email)} · +91 ${escapeHtml(user.phone)}</p>
           </div>
           <div class="account-banner-cta">
             <button class="button button--gold-outline account-logout-header-btn" id="account-logout-btn-header" type="button">
@@ -209,18 +210,18 @@ async function renderOverviewTab(container, user) {
           <div class="recent-order-card">
             <div class="roc-top">
               <div>
-                <strong>Ref: ${orders[0].orderReference || ("#" + orders[0].id)}</strong>
+                <strong>Ref: ${escapeHtml(orders[0].orderReference || ("#" + orders[0].id))}</strong>
                 <small>Placed on ${new Date(orders[0].createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}</small>
               </div>
-              <span class="status-badge status--${(orders[0].status || "pending").toLowerCase()}">${orders[0].status}</span>
+              <span class="status-badge status--${escapeHtml((orders[0].status || "pending").toLowerCase())}">${escapeHtml(orders[0].status)}</span>
             </div>
             <div class="roc-items">
               ${(orders[0].items || [])
                 .map(
                   (item) => `
                 <div class="roc-item-pill">
-                  <img src="${item.productImage || "/images/pugazh-royal-blue-copper-zari.jpg"}" alt="" />
-                  <span>${item.productName} (×${item.quantity})</span>
+                  <img src="${escapeHtml(item.productImage || "/images/pugazh-royal-blue-copper-zari.jpg")}" alt="" />
+                  <span>${escapeHtml(item.productName)} (×${escapeHtml(item.quantity)})</span>
                 </div>
               `
                 )
@@ -254,12 +255,12 @@ async function renderOverviewTab(container, user) {
           <div class="recent-enq-card">
             <div class="roc-top">
               <div>
-                <strong>Ref: ${enquiries[0].enquiryReference}</strong>
-                <small>${enquiries[0].productName}</small>
+                <strong>Ref: ${escapeHtml(enquiries[0].enquiryReference)}</strong>
+                <small>${escapeHtml(enquiries[0].productName)}</small>
               </div>
-              <span class="status-badge status--${(enquiries[0].status || "submitted").toLowerCase()}">${enquiries[0].status}</span>
+              <span class="status-badge status--${escapeHtml((enquiries[0].status || "submitted").toLowerCase())}">${escapeHtml(enquiries[0].status)}</span>
             </div>
-            <p class="recent-enq-snippet">${enquiries[0].messages?.[0]?.message || "Enquiry initiated"}</p>
+            <p class="recent-enq-snippet">${escapeHtml(enquiries[0].messages?.[0]?.message || "Enquiry initiated")}</p>
             <div class="roc-foot">
               <small>Last updated: ${new Date(enquiries[0].updatedAt || enquiries[0].createdAt).toLocaleDateString("en-IN")}</small>
               <a class="button button--secondary" href="#/account?tab=enquiries">View Conversation ↗</a>
@@ -301,17 +302,17 @@ async function renderOrdersTab(container, user) {
             <article class="order-history-card">
               <div class="ohc-header">
                 <div class="ohc-meta">
-                  <span class="order-ref-code">Ref: ${order.orderReference || ("PT-2026-" + order.id)}</span>
+                  <span class="order-ref-code">Ref: ${escapeHtml(order.orderReference || ("PT-2026-" + order.id))}</span>
                   <span class="order-date">${new Date(order.createdAt).toLocaleDateString("en-IN", { dateStyle: "long", timeStyle: "short" })}</span>
                 </div>
                 <div class="ohc-status-wrap">
-                  <span class="status-badge status--${(order.status || "pending").toLowerCase()}">${order.status}</span>
+                  <span class="status-badge status--${escapeHtml((order.status || "pending").toLowerCase())}">${escapeHtml(order.status)}</span>
                 </div>
               </div>
 
               <div class="ohc-fulfillment-note">
                 <strong>Fulfillment:</strong> ${order.deliveryType === "DOORSTEP_DELIVERY" ? "Doorstep Delivery Enquiry" : "In-Store Showroom Pickup (Chinthamaniyur)"}
-                ${order.shippingAddress ? `<div class="ohc-address-sub">Address: ${order.shippingAddress}</div>` : ""}
+                ${order.shippingAddress ? `<div class="ohc-address-sub">Address: ${escapeHtml(order.shippingAddress)}</div>` : ""}
               </div>
 
               <div class="ohc-items-list">
@@ -319,10 +320,10 @@ async function renderOrdersTab(container, user) {
                   .map(
                     (item) => `
                   <div class="ohc-item-row">
-                    <img src="${item.productImage || "/images/pugazh-royal-blue-copper-zari.jpg"}" alt="${item.productName}" />
+                    <img src="${escapeHtml(item.productImage || "/images/pugazh-royal-blue-copper-zari.jpg")}" alt="${escapeHtml(item.productName)}" />
                     <div class="ohc-item-info">
-                      <strong>${item.productName}</strong>
-                      <small>Quantity: ${item.quantity} · Unit: ₹${Number(item.unitPrice || 0).toLocaleString("en-IN")}</small>
+                      <strong>${escapeHtml(item.productName)}</strong>
+                      <small>Quantity: ${escapeHtml(item.quantity)} · Unit: ₹${Number(item.unitPrice || 0).toLocaleString("en-IN")}</small>
                     </div>
                     <span class="ohc-item-price">₹${Number(item.lineTotal || 0).toLocaleString("en-IN")}</span>
                   </div>
@@ -394,22 +395,22 @@ async function renderEnquiriesTab(container, user) {
                   : "Awaiting boutique team response.";
 
               return `
-            <article class="enquiry-card" data-enquiry-id="${enq.id}">
+            <article class="enquiry-card" data-enquiry-id="${escapeHtml(enq.id)}">
               <div class="enq-card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div style="display:flex; align-items:center; gap:14px;">
                   ${
                     enq.productImage
                       ? `
-                    <a href="#/product/${enq.productId}" title="View ${enq.productName}">
-                      <img src="${enq.productImage}" alt="${enq.productName}" style="width:48px; height:58px; object-fit:cover; border-radius:6px; border:1px solid rgba(0,0,0,0.12);" />
+                    <a href="#/product/${encodeURIComponent(enq.productId)}" title="View ${escapeHtml(enq.productName)}">
+                      <img src="${escapeHtml(enq.productImage)}" alt="${escapeHtml(enq.productName)}" style="width:48px; height:58px; object-fit:cover; border-radius:6px; border:1px solid rgba(0,0,0,0.12);" />
                     </a>
                   `
                       : ""
                   }
                   <div>
-                    <span class="enq-ref-code">${enq.enquiryReference}</span>
+                    <span class="enq-ref-code">${escapeHtml(enq.enquiryReference)}</span>
                     <h3 class="enq-prod-name" style="margin:2px 0; font-size:16px;">
-                      <a href="#/product/${enq.productId}" style="color:var(--burgundy); text-decoration:none;">${enq.productName}</a>
+                      <a href="#/product/${encodeURIComponent(enq.productId)}" style="color:var(--burgundy); text-decoration:none;">${escapeHtml(enq.productName)}</a>
                     </h3>
                     <small class="enq-date" style="color:var(--brown-muted);">
                       Enquiry Date: ${new Date(enq.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })} at ${new Date(enq.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
@@ -417,8 +418,8 @@ async function renderEnquiriesTab(container, user) {
                   </div>
                 </div>
                 <div style="text-align:right;">
-                  <span class="status-pill status-${(enq.status || "new").toLowerCase()}">${enq.status}</span>
-                  <small style="display:block; margin-top:4px; font-size:11px; color:var(--brown-muted); max-width:240px;">${statusHint}</small>
+                  <span class="status-pill status-${escapeHtml((enq.status || "new").toLowerCase())}">${escapeHtml(enq.status)}</span>
+                  <small style="display:block; margin-top:4px; font-size:11px; color:var(--brown-muted); max-width:240px;">${escapeHtml(statusHint)}</small>
                 </div>
               </div>
 
@@ -427,10 +428,10 @@ async function renderEnquiriesTab(container, user) {
                   ? `
                 <div class="latest-admin-reply-box" style="background:rgba(212, 175, 55, 0.12); border-left:4px solid var(--gold); padding:10px 14px; border-radius:4px; margin:12px 0;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <strong style="color:var(--burgundy); font-size:12px;">🛡️ Latest Boutique Response (${latestAdminReply.senderName || "Admin"})</strong>
+                    <strong style="color:var(--burgundy); font-size:12px;">🛡️ Latest Boutique Response (${escapeHtml(latestAdminReply.senderName || "Admin")})</strong>
                     <small style="color:var(--brown-muted);">${new Date(latestAdminReply.createdAt).toLocaleDateString("en-IN")} at ${new Date(latestAdminReply.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</small>
                   </div>
-                  <p style="margin:0; font-size:13.5px; color:var(--brown);">${latestAdminReply.message}</p>
+                  <p style="margin:0; font-size:13.5px; color:var(--brown);">${escapeHtml(latestAdminReply.message)}</p>
                 </div>
               `
                   : `
@@ -450,7 +451,7 @@ async function renderEnquiriesTab(container, user) {
                       <strong>${msg.senderRole === "ADMIN" ? "🛡️ Boutique Team (Admin)" : "👤 You"}</strong>
                       <small>${new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} · ${new Date(msg.createdAt).toLocaleDateString("en-IN")}</small>
                     </div>
-                    <div class="enq-bubble-text">${msg.message}</div>
+                    <div class="enq-bubble-text">${escapeHtml(msg.message)}</div>
                   </div>
                 `
                   )
@@ -465,12 +466,12 @@ async function renderEnquiriesTab(container, user) {
                     <strong>🔒 Enquiry Closed</strong>
                     <p style="margin:3px 0 0; font-size:12.5px;">This conversation was automatically closed after 7 days of inactivity and is permanently archived. Have a new question about this saree?</p>
                   </div>
-                  <a class="button button--secondary button--sm" href="#/product/${enq.productId}" style="margin-top:8px;">Start New Enquiry ↗</a>
+                  <a class="button button--secondary button--sm" href="#/product/${encodeURIComponent(enq.productId)}" style="margin-top:8px;">Start New Enquiry ↗</a>
                 </div>
               `
                   : `
                 <!-- Follow-up reply inside the same conversation (automatically resets status to NEW) -->
-                <form class="enq-reply-form" data-reply-enquiry-id="${enq.id}" style="margin-top:12px;">
+                <form class="enq-reply-form" data-reply-enquiry-id="${escapeHtml(enq.id)}" style="margin-top:12px;">
                   <div class="enq-reply-input-row">
                     <input class="form-input" type="text" placeholder="Write a follow-up reply in this conversation…" required />
                     <button class="button button--primary" type="submit">Send Follow-up</button>
@@ -538,21 +539,21 @@ function renderWishlistTab(container) {
           ${wishlist
             .map(
               (p) => `
-            <article class="wishlist-item-card" data-product-id="${p.id}">
+            <article class="wishlist-item-card" data-product-id="${escapeHtml(p.id)}">
               <div class="wic-media">
-                <img src="${p.image}" alt="${p.name}" />
-                <span class="wic-tag">${p.tag || "EXCLUSIVE"}</span>
+                <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" />
+                <span class="wic-tag">${escapeHtml(p.tag || "EXCLUSIVE")}</span>
               </div>
               <div class="wic-body">
-                <span class="wic-cat">${p.categoryLabel || "Pure Silk"}</span>
-                <h4 class="wic-title"><a href="#/product/${p.id}">${p.name}</a></h4>
+                <span class="wic-cat">${escapeHtml(p.categoryLabel || "Pure Silk")}</span>
+                <h4 class="wic-title"><a href="#/product/${encodeURIComponent(p.id)}">${escapeHtml(p.name)}</a></h4>
                 <strong class="wic-price">${formatPrice(p.price)}</strong>
                 
                 <div class="wic-actions">
-                  <button class="button button--primary wic-bag-btn" type="button" data-wish-add="${p.id}">
+                  <button class="button button--primary wic-bag-btn" type="button" data-wish-add="${escapeHtml(p.id)}">
                     <span>Add to Bag</span>
                   </button>
-                  <button class="wic-remove-btn" type="button" data-wish-remove="${p.id}">
+                  <button class="wic-remove-btn" type="button" data-wish-remove="${escapeHtml(p.id)}">
                     Remove
                   </button>
                 </div>
@@ -591,9 +592,9 @@ function renderWishlistTab(container) {
 // 5. PROFILE & ADDRESS TAB
 // -----------------------------------------------------------------------------
 function renderProfileTab(container, user, refreshFn) {
-  const name = user.fullName || user.name || "";
-  const phone = user.phone || "";
-  const email = user.email || "";
+  const name = escapeHtml(user.fullName || user.name || "");
+  const phone = escapeHtml(user.phone || "");
+  const email = escapeHtml(user.email || "");
 
   container.innerHTML = `
     <div class="account-tab-pane is-active" id="pane-profile">
@@ -628,23 +629,23 @@ function renderProfileTab(container, user, refreshFn) {
           
           <div class="form-group">
             <label class="form-label" for="prof-street">Street Address / Door No.</label>
-            <input class="form-input" id="prof-street" name="street" type="text" value="${user.address?.street || ""}" placeholder="House / Flat No., Street Name" />
+            <input class="form-input" id="prof-street" name="street" type="text" value="${escapeHtml(user.address?.street || "")}" placeholder="House / Flat No., Street Name" />
           </div>
 
           <div class="form-row-3">
             <div class="form-group">
               <label class="form-label" for="prof-city">City / District</label>
-              <input class="form-input" id="prof-city" name="city" type="text" value="${user.address?.city || ""}" placeholder="City" />
+              <input class="form-input" id="prof-city" name="city" type="text" value="${escapeHtml(user.address?.city || "")}" placeholder="City" />
             </div>
 
             <div class="form-group">
               <label class="form-label" for="prof-state">State</label>
-              <input class="form-input" id="prof-state" name="state" type="text" value="${user.address?.state || "Tamil Nadu"}" placeholder="Tamil Nadu" />
+              <input class="form-input" id="prof-state" name="state" type="text" value="${escapeHtml(user.address?.state || "Tamil Nadu")}" placeholder="Tamil Nadu" />
             </div>
 
             <div class="form-group">
               <label class="form-label" for="prof-pincode">PIN Code</label>
-              <input class="form-input" id="prof-pincode" name="pincode" type="text" maxlength="6" value="${user.address?.pincode || ""}" placeholder="6-digit PIN" />
+              <input class="form-input" id="prof-pincode" name="pincode" type="text" maxlength="6" value="${escapeHtml(user.address?.pincode || "")}" placeholder="6-digit PIN" />
             </div>
           </div>
         </div>

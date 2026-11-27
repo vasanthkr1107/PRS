@@ -17,15 +17,19 @@ public class ProductCatalogTests extends BaseQaTest {
     void testGetAllProducts() throws Exception {
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$[0].id").isNotEmpty());
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content[0].id").isNotEmpty())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").isNumber())
+                .andExpect(jsonPath("$.totalPages").isNumber());
     }
 
     @Test
     void testFilterByCategory() throws Exception {
         mockMvc.perform(get("/api/products").param("category", "silk"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].categoryId").value("silk"));
+                .andExpect(jsonPath("$.content[0].categoryId").value("silk"));
     }
 
     @Test

@@ -3,6 +3,7 @@ import { getCurrentUser } from "../services/auth.js";
 import { createOrder } from "../services/orders.js";
 import { formatPrice } from "../data/products.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 const PHONE = "+919443118717";
 
@@ -24,13 +25,13 @@ export function renderCheckoutPage() {
     `;
   }
 
-  const defaultName = user ? (user.fullName || user.name || "") : "";
-  const defaultEmail = user ? user.email : "";
-  const defaultPhone = user ? user.phone : "";
-  const defaultStreet = user?.address?.street || "";
-  const defaultCity = user?.address?.city || "";
-  const defaultState = user?.address?.state || "Tamil Nadu";
-  const defaultPincode = user?.address?.pincode || "";
+  const defaultName = escapeHtml(user ? (user.fullName || user.name || "") : "");
+  const defaultEmail = escapeHtml(user ? user.email : "");
+  const defaultPhone = escapeHtml(user ? user.phone : "");
+  const defaultStreet = escapeHtml(user?.address?.street || "");
+  const defaultCity = escapeHtml(user?.address?.city || "");
+  const defaultState = escapeHtml(user?.address?.state || "Tamil Nadu");
+  const defaultPincode = escapeHtml(user?.address?.pincode || "");
 
   return `
     <div class="page-checkout" id="top">
@@ -185,10 +186,10 @@ export function renderCheckoutPage() {
                   .map(
                     (item) => `
                   <div class="mini-item-row">
-                    <img class="mini-item-img" src="${item.product.image}" alt="" />
+                    <img class="mini-item-img" src="${escapeHtml(item.product.image)}" alt="" />
                     <div class="mini-item-details">
-                      <strong>${item.product.name}</strong>
-                      <small>${item.product.categoryLabel || "Pure Silk"} × ${item.qty}</small>
+                      <strong>${escapeHtml(item.product.name)}</strong>
+                      <small>${escapeHtml(item.product.categoryLabel || "Pure Silk")} × ${escapeHtml(item.qty)}</small>
                     </div>
                     <span class="mini-item-price">${formatPrice(item.product.price * item.qty)}</span>
                   </div>
@@ -379,28 +380,28 @@ function renderOrderReceipt(order) {
         <span>ORDER CONFIRMED &amp; DISPATCHED TO ADMIN</span>
       </div>
 
-      <h2 class="receipt-title">Thank you, ${order.customerName || "Customer"}!</h2>
+      <h2 class="receipt-title">Thank you, ${escapeHtml(order.customerName || "Customer")}!</h2>
       <p class="receipt-lead">
         Your saree order has been received by our boutique master weavers. A mobile notification has been triggered for admin <strong>Vasanthakumar</strong> (9003728704).
       </p>
 
       <div class="receipt-id-badge">
         <span>Order Reference:</span>
-        <strong>${order.orderReference || ("PT-2026-" + order.id)}</strong>
+        <strong>${escapeHtml(order.orderReference || ("PT-2026-" + order.id))}</strong>
       </div>
 
       <div class="receipt-details-grid">
         <div class="receipt-detail-box">
           <h4>Customer &amp; Contact</h4>
-          <p><strong>${order.customerName}</strong></p>
-          <p>+91 ${order.customerPhone}</p>
-          <p>${order.customerEmail || "No email"}</p>
+          <p><strong>${escapeHtml(order.customerName)}</strong></p>
+          <p>+91 ${escapeHtml(order.customerPhone)}</p>
+          <p>${escapeHtml(order.customerEmail || "No email")}</p>
         </div>
 
         <div class="receipt-detail-box">
           <h4>Fulfillment Method</h4>
           <p><strong>${isDelivery ? "Doorstep Delivery Enquiry" : "In-Store Showroom Pickup"}</strong></p>
-          <p>${order.shippingAddress}</p>
+          <p>${escapeHtml(order.shippingAddress)}</p>
         </div>
       </div>
 
@@ -411,10 +412,10 @@ function renderOrderReceipt(order) {
           .map(
             (i) => `
           <div class="receipt-item-row">
-            <img src="${i.productImage || "/images/pugazh-royal-blue-copper-zari.jpg"}" alt="" />
+            <img src="${escapeHtml(i.productImage || "/images/pugazh-royal-blue-copper-zari.jpg")}" alt="" />
             <div>
-              <strong>${i.productName}</strong>
-              <small>Qty: ${i.quantity} · Unit Price: ₹${Number(i.unitPrice || 0).toLocaleString("en-IN")}</small>
+              <strong>${escapeHtml(i.productName)}</strong>
+              <small>Qty: ${escapeHtml(i.quantity)} · Unit Price: ₹${Number(i.unitPrice || 0).toLocaleString("en-IN")}</small>
             </div>
             <strong>₹${Number(i.lineTotal || 0).toLocaleString("en-IN")}</strong>
           </div>

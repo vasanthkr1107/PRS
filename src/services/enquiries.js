@@ -9,10 +9,11 @@ export async function createEnquiry(productId, message) {
   }
 }
 
-export async function getMyEnquiries() {
+export async function getMyEnquiries(page = 0, size = 50) {
   try {
-    const res = await apiGet("/api/enquiries/my");
-    return Array.isArray(res) ? res : [];
+    const res = await apiGet(`/api/enquiries/my?page=${page}&size=${size}`);
+    if (Array.isArray(res)) return res;
+    return Array.isArray(res?.content) ? res.content : [];
   } catch (err) {
     console.error("getMyEnquiries error:", err);
     return [];
@@ -38,14 +39,26 @@ export async function sendCustomerMessage(enquiryId, message) {
 }
 
 // Admin APIs (Statuses are strictly automated by the backend — no manual status mutation helper)
-export async function getAllEnquiries(status) {
+export async function getAllEnquiries(status = "ALL", page = 0, size = 20) {
   try {
-    const query = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
-    const res = await apiGet(`/api/admin/enquiries${query}`);
-    return Array.isArray(res) ? res : [];
+    const params = new URLSearchParams();
+    if (status && status !== "ALL") params.set("status", status);
+    params.set("page", String(page));
+    params.set("size", String(size));
+    const res = await apiGet(`/api/admin/enquiries?${params.toString()}`);
+    if (Array.isArray(res)) {
+      return { content: res, page: 0, size: res.length || size, totalElements: res.length, totalPages: 1 };
+    }
+    return {
+      content: Array.isArray(res?.content) ? res.content : [],
+      page: Number(res?.page ?? page),
+      size: Number(res?.size ?? size),
+      totalElements: Number(res?.totalElements ?? 0),
+      totalPages: Number(res?.totalPages ?? 0)
+    };
   } catch (err) {
     console.error("getAllEnquiries error:", err);
-    return [];
+    return { content: [], page: 0, size, totalElements: 0, totalPages: 0 };
   }
 }
 

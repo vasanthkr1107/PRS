@@ -1,5 +1,6 @@
 package com.pugazhtex.controller;
 
+import com.pugazhtex.exception.OutOfStockException;
 import com.pugazhtex.exception.ResourceNotFoundException;
 import com.pugazhtex.service.ProductImageService;
 import org.slf4j.Logger;
@@ -20,11 +21,20 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(OutOfStockException.class)
+    public ResponseEntity<Map<String, Object>> handleOutOfStock(OutOfStockException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("status", HttpStatus.CONFLICT.value());
+        body.put("error", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleResourceNotFound(ResourceNotFoundException ex) {
@@ -130,10 +140,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) {
-        log.error("Unhandled exception caught in GlobalExceptionHandler", ex);
+        String correlationId = UUID.randomUUID().toString();
+        log.error("Unhandled exception caught in GlobalExceptionHandler [correlationId={}]", correlationId, ex);
         Map<String, Object> body = new HashMap<>();
         body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
-        body.put("error", ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred. Please try again later.");
+        body.put("correlationId", correlationId);
+        body.put("error", "Something went wrong. Reference: " + correlationId);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 }

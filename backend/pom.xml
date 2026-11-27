@@ -73,6 +73,19 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- In-Memory Bounded Cache for Rate Limiting -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- Pure-Java WebP support for ImageIO re-encoding (strips EXIF/polyglots) -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.11.0</version>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

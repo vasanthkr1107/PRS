@@ -4,6 +4,7 @@ import com.pugazhtex.dto.CategoryDto.*;
 import com.pugazhtex.service.CategoryService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Collections;
@@ -31,11 +32,13 @@ public class CategoryController {
     }
 
     // Admin Category Management
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/admin/categories")
     public ResponseEntity<CategoryResponse> createCategory(@Valid @RequestBody CategoryUpsertRequest req) {
         return ResponseEntity.ok(categoryService.createCategory(req));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/api/admin/categories/{id}")
     public ResponseEntity<CategoryResponse> updateCategory(
             @PathVariable String id,
@@ -43,6 +46,7 @@ public class CategoryController {
         return ResponseEntity.ok(categoryService.updateCategory(id, req));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/api/admin/categories/{id}")
     public ResponseEntity<Map<String, String>> deleteCategory(@PathVariable String id) {
         categoryService.deleteCategory(id);

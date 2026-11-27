@@ -1,23 +1,27 @@
 package com.pugazhtex.qa.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.pugazhtex.config.JwtUtils;
 import com.pugazhtex.model.PasswordResetToken;
 import com.pugazhtex.model.Role;
 import com.pugazhtex.model.User;
 import com.pugazhtex.qa.BaseQaTest;
 import com.pugazhtex.repository.PasswordResetTokenRepository;
 import com.pugazhtex.repository.UserRepository;
+import com.pugazhtex.service.AuthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -254,9 +258,31 @@ public class AuthTests extends BaseQaTest {
                 .toList();
         assertThat(tokens).isNotEmpty();
 
-        String rawToken = tokens.get(tokens.size() - 1).getTokenHash();
+        // Verify stored token_hash is a 64-char SHA-256 hex digest with ~30 minute expiry (never plaintext UUID)
+        PasswordResetToken stored = tokens.get(tokens.size() - 1);
+        assertThat(stored.getTokenHash()).matches("^[0-9a-f]{64}$");
+        assertThat(stored.getExpiresAt()).isBeforeOrEqualTo(LocalDateTime.now().plusMinutes(31));
+
+        // Submitting the DB hash directly as token must FAIL (proving incoming token is hashed before lookup)
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", stored.getTokenHash(),
+                                "newPassword", "HackPass@123",
+                                "confirmPassword", "HackPass@123"
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        // Simulate a known raw token sent via email whose SHA-256 hash is stored in DB
+        String rawResetToken = "raw-email-reset-token-" + UUID.randomUUID();
+        resetTokenRepository.save(new PasswordResetToken(
+                dbUser,
+                AuthService.sha256Hex(rawResetToken),
+                LocalDateTime.now().plusMinutes(30)
+        ));
+
         Map<String, String> resetReq = Map.of(
-                "token", rawToken,
+                "token", rawResetToken,
                 "newPassword", "NewQaPass@456",
                 "confirmPassword", "NewQaPass@456"
         );
@@ -265,7 +291,7 @@ public class AuthTests extends BaseQaTest {
                         .content(objectMapper.writeValueAsString(resetReq)))
                 .andExpect(status().isOk());
 
-        // Reusing token must fail
+        // Single-use: reusing token must fail
         mockMvc.perform(post("/api/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(resetReq)))
@@ -276,6 +302,11 @@ public class AuthTests extends BaseQaTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("emailOrPhone", member.email(), "password", "NewQaPass@456"))))
                 .andExpect(status().isOk());
+
+        // Verify JwtUtils refuses secrets shorter than 32 bytes (no zero-padding)
+        assertThatThrownBy(() -> new JwtUtils("short-secret-under-32-bytes", 3600000L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("32 bytes");
     }
 
     @Test
@@ -283,7 +314,7 @@ public class AuthTests extends BaseQaTest {
         Map<String, String> badCreds = Map.of("emailOrPhone", "bruteforce@qa-test.local", "password", "wrongpass");
         String payload = objectMapper.writeValueAsString(badCreds);
 
-        // Exceed configured 10 attempts per 60s window from a dedicated IP
+        // Exceed configured 10 attempts per 60s window from a trusted proxy (127.0.0.1 in test profile)
         for (int i = 0; i < 10; i++) {
             mockMvc.perform(post("/api/auth/member/login")
                             .header("X-Forwarded-For", "203.0.113.99")
@@ -302,5 +333,35 @@ public class AuthTests extends BaseQaTest {
 
         JsonNode json = objectMapper.readTree(blockedResult.getResponse().getContentAsString());
         assertThat(json.get("status").asInt()).isEqualTo(429);
+
+        // Verify untrusted remoteAddr CANNOT bypass rate limiting by spoofing X-Forwarded-For
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/auth/member/login")
+                            .with(req -> { req.setRemoteAddr("198.51.100.77"); return req; })
+                            .header("X-Forwarded-For", "192.0.2." + (i + 1))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/auth/member/login")
+                        .with(req -> { req.setRemoteAddr("198.51.100.77"); return req; })
+                        .header("X-Forwarded-For", "192.0.2.250")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isTooManyRequests());
+
+        // Verify /api/auth/reset-password is also rate-limited
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/auth/reset-password")
+                            .header("X-Forwarded-For", "203.0.113.88")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("token", "bad", "newPassword", "Test@123", "confirmPassword", "Test@123"))))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .header("X-Forwarded-For", "203.0.113.88")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", "bad", "newPassword", "Test@123", "confirmPassword", "Test@123"))))
+                .andExpect(status().isTooManyRequests());
     }
 }

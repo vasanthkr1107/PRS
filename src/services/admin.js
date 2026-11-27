@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, apiDelete, getAuthToken } from "./api.js";
+import { apiGet, apiPost, apiPut, apiDelete, getAuthToken, resolveApiUrl, rewriteUploadUrls } from "./api.js";
 
 export async function getDashboardStatistics() {
   try {
@@ -36,21 +36,36 @@ export async function getRecentMembers() {
   }
 }
 
-export async function getAllCustomers() {
+function normalizePage(res, page, size) {
+  if (Array.isArray(res)) {
+    return { content: res, page: 0, size: res.length || size, totalElements: res.length, totalPages: 1 };
+  }
+  return {
+    content: Array.isArray(res?.content) ? res.content : [],
+    page: Number(res?.page ?? page),
+    size: Number(res?.size ?? size),
+    totalElements: Number(res?.totalElements ?? 0),
+    totalPages: Number(res?.totalPages ?? 0)
+  };
+}
+
+export async function getAllCustomers(page = 0, size = 20) {
   try {
-    return await apiGet("/api/admin/customers");
+    const res = await apiGet(`/api/admin/customers?page=${page}&size=${size}`);
+    return normalizePage(res, page, size);
   } catch (err) {
     console.error("getAllCustomers error:", err);
-    return [];
+    return { content: [], page: 0, size, totalElements: 0, totalPages: 0 };
   }
 }
 
-export async function getAllNotifications() {
+export async function getAllNotifications(page = 0, size = 20) {
   try {
-    return await apiGet("/api/admin/notifications");
+    const res = await apiGet(`/api/admin/notifications?page=${page}&size=${size}`);
+    return normalizePage(res, page, size);
   } catch (err) {
     console.error("getAllNotifications error:", err);
-    return [];
+    return { content: [], page: 0, size, totalElements: 0, totalPages: 0 };
   }
 }
 
@@ -102,7 +117,7 @@ export function uploadProductImages(productId, files, primaryIndex = null, onPro
     }
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/admin/products/${encodeURIComponent(productId)}/images`, true);
+    xhr.open("POST", resolveApiUrl(`/api/admin/products/${encodeURIComponent(productId)}/images`), true);
     const token = getAuthToken();
     if (token) {
       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
@@ -124,7 +139,8 @@ export function uploadProductImages(productId, files, primaryIndex = null, onPro
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         if (typeof onProgress === "function") onProgress(100);
-        resolve({ success: true, images: Array.isArray(data) ? data : [] });
+        const normalized = rewriteUploadUrls(data);
+        resolve({ success: true, images: Array.isArray(normalized) ? normalized : [] });
       } else {
         resolve({
           success: false,

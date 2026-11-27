@@ -11,16 +11,29 @@ function ensureContainer() {
   }
 }
 
+const ALLOWED_TOAST_TYPES = new Set(["info", "success", "error", "warning"]);
+
 export function showToast(message, type = "info", duration = 3500) {
   ensureContainer();
   window.clearTimeout(toastTimeout);
 
-  toastContainer.innerHTML = `
-    <div class="toast-card toast--${type}">
-      <span class="toast-spark">✳</span>
-      <span class="toast-text">${message}</span>
-    </div>
-  `;
+  const safeType = ALLOWED_TOAST_TYPES.has(type) ? type : "info";
+
+  const card = document.createElement("div");
+  card.className = `toast-card toast--${safeType}`;
+
+  const spark = document.createElement("span");
+  spark.className = "toast-spark";
+  spark.textContent = "✳";
+
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message == null ? "" : String(message);
+
+  card.appendChild(spark);
+  card.appendChild(text);
+
+  toastContainer.replaceChildren(card);
 
   // Trigger animation
   requestAnimationFrame(() => {

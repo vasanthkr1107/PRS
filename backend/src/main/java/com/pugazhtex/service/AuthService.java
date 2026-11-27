@@ -1,7 +1,9 @@
 package com.pugazhtex.service;
 
 import com.pugazhtex.config.JwtUtils;
+import com.pugazhtex.config.UserSessionCache;
 import com.pugazhtex.dto.AuthDto.*;
+import com.pugazhtex.exception.ResourceNotFoundException;
 import com.pugazhtex.model.Cart;
 import com.pugazhtex.model.PasswordResetToken;
 import com.pugazhtex.model.Role;
@@ -14,29 +16,40 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.UUID;
+import java.util.Base64;
+import java.util.HexFormat;
 
 @Service
 public class AuthService {
+
+    private static final long RESET_TOKEN_EXPIRY_MINUTES = 30L;
+    private final SecureRandom secureRandom = new SecureRandom();
 
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final UserSessionCache userSessionCache;
 
     public AuthService(
             UserRepository userRepository,
             CartRepository cartRepository,
             PasswordResetTokenRepository resetTokenRepository,
             PasswordEncoder passwordEncoder,
-            JwtUtils jwtUtils) {
+            JwtUtils jwtUtils,
+            UserSessionCache userSessionCache) {
         this.userRepository = userRepository;
         this.cartRepository = cartRepository;
         this.resetTokenRepository = resetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
+        this.userSessionCache = userSessionCache;
     }
 
     @Transactional
@@ -68,7 +81,7 @@ public class AuthService {
         Cart cart = new Cart(savedUser);
         cartRepository.save(cart);
 
-        String token = jwtUtils.generateToken(savedUser.getId(), savedUser.getEmail(), savedUser.getRole());
+        String token = jwtUtils.generateToken(savedUser.getId(), savedUser.getEmail(), savedUser.getRole(), savedUser.getTokenVersion());
         return new AuthResponse(token, new UserDto(savedUser));
     }
 
@@ -91,7 +104,7 @@ public class AuthService {
             throw new BadCredentialsException("Your account is currently inactive. Please contact support.");
         }
 
-        String token = jwtUtils.generateToken(user.getId(), user.getEmail(), user.getRole());
+        String token = jwtUtils.generateToken(user.getId(), user.getEmail(), user.getRole(), user.getTokenVersion());
         return new AuthResponse(token, new UserDto(user));
     }
 
@@ -113,7 +126,7 @@ public class AuthService {
             throw new BadCredentialsException("Administrator account is inactive");
         }
 
-        String token = jwtUtils.generateToken(user.getId(), user.getEmail(), user.getRole());
+        String token = jwtUtils.generateToken(user.getId(), user.getEmail(), user.getRole(), user.getTokenVersion());
         return new AuthResponse(token, new UserDto(user));
     }
 
@@ -127,13 +140,15 @@ public class AuthService {
     public String requestForgotPassword(ForgotPasswordRequest req) {
         String email = req.getEmail().trim().toLowerCase();
         userRepository.findByEmail(email).ifPresent(user -> {
-            String token = UUID.randomUUID().toString();
+            String rawToken = generateSecureResetToken();
+            String tokenHash = sha256Hex(rawToken);
             PasswordResetToken resetToken = new PasswordResetToken(
                     user,
-                    token,
-                    LocalDateTime.now().plusHours(1)
+                    tokenHash,
+                    LocalDateTime.now().plusMinutes(RESET_TOKEN_EXPIRY_MINUTES)
             );
             resetTokenRepository.save(resetToken);
+            // Raw token is only for out-of-band delivery (email/reset link) and is never persisted in DB or logged.
         });
 
         // Always return generic confirmation to prevent email enumeration
@@ -146,19 +161,38 @@ public class AuthService {
             throw new IllegalArgumentException("Passwords do not match");
         }
 
-        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(req.getToken().trim())
+        String incomingHash = sha256Hex(req.getToken().trim());
+        PasswordResetToken resetToken = resetTokenRepository.findByTokenHash(incomingHash)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid or expired password reset token"));
 
-        if (resetToken.getUsed() || resetToken.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (Boolean.TRUE.equals(resetToken.getUsed()) || resetToken.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException("Password reset token has expired or already been used");
         }
 
         User user = resetToken.getUser();
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+        user.incrementTokenVersion();
         userRepository.save(user);
+        userSessionCache.evict(user.getId());
 
         resetToken.setUsed(true);
         resetTokenRepository.save(resetToken);
+    }
+
+    private String generateSecureResetToken() {
+        byte[] bytes = new byte[32];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    public static String sha256Hex(String rawToken) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashed = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hashed);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+        }
     }
 
     @Transactional
@@ -175,6 +209,40 @@ public class AuthService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+        user.incrementTokenVersion();
         userRepository.save(user);
+        userSessionCache.evict(user.getId());
+    }
+
+    @Transactional
+    public void logoutAll(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "ID", userId));
+        user.incrementTokenVersion();
+        userRepository.save(user);
+        userSessionCache.evict(user.getId());
+    }
+
+    @Transactional
+    public UserDto updateUserAccountStatus(Long targetUserId, String status) {
+        if (status == null || (!"ACTIVE".equalsIgnoreCase(status) && !"INACTIVE".equalsIgnoreCase(status) && !"SUSPENDED".equalsIgnoreCase(status))) {
+            throw new IllegalArgumentException("Account status must be ACTIVE, INACTIVE, or SUSPENDED");
+        }
+
+        User user = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "ID", targetUserId));
+
+        if (user.getRole() == Role.ADMIN && !"ACTIVE".equalsIgnoreCase(status)) {
+            throw new IllegalArgumentException("Cannot deactivate the administrator account");
+        }
+
+        String normalizedStatus = status.trim().toUpperCase();
+        user.setAccountStatus(normalizedStatus);
+        if (!"ACTIVE".equals(normalizedStatus)) {
+            user.incrementTokenVersion();
+        }
+        User saved = userRepository.save(user);
+        userSessionCache.evict(saved.getId());
+        return new UserDto(saved);
     }
 }

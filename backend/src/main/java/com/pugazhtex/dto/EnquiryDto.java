@@ -88,6 +88,10 @@ public class EnquiryDto {
         public EnquiryResponse() {}
 
         public EnquiryResponse(Enquiry e) {
+            this(e, e.getMessages());
+        }
+
+        public EnquiryResponse(Enquiry e, List<EnquiryMessage> preloadedMessages) {
             this.id = e.getId();
             this.enquiryReference = e.getEnquiryReference();
             if (e.getProduct() != null) {
@@ -108,8 +112,8 @@ public class EnquiryDto {
             this.updatedAt = e.getUpdatedAt();
             this.lastAdminReplyAt = e.getLastAdminReplyAt();
             this.closedAt = e.getClosedAt();
-            if (e.getMessages() != null) {
-                this.messages = e.getMessages().stream().map(EnquiryMessageResponse::new).collect(Collectors.toList());
+            if (preloadedMessages != null) {
+                this.messages = preloadedMessages.stream().map(EnquiryMessageResponse::new).collect(Collectors.toList());
             }
         }
 

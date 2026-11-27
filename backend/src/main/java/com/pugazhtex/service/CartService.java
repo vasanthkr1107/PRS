@@ -9,6 +9,7 @@ import com.pugazhtex.repository.CartItemRepository;
 import com.pugazhtex.repository.CartRepository;
 import com.pugazhtex.repository.ProductRepository;
 import com.pugazhtex.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,7 @@ public class CartService {
         });
     }
 
+    @Transactional
     public CartResponse getCartResponse(Long userId) {
         Cart cart = getOrCreateCart(userId);
         return new CartResponse(cart);
@@ -85,7 +87,7 @@ public class CartService {
                 .orElseThrow(() -> new IllegalArgumentException("Cart item not found"));
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new IllegalArgumentException("Unauthorized to modify this cart item");
+            throw new AccessDeniedException("Unauthorized to modify this cart item");
         }
 
         if (quantity <= 0) {
@@ -122,7 +124,7 @@ public class CartService {
         }
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new IllegalArgumentException("Unauthorized to delete this cart item");
+            throw new AccessDeniedException("Unauthorized to delete this cart item");
         }
 
         Long toRemoveId = item.getId();

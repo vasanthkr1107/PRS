@@ -3,6 +3,9 @@ package com.pugazhtex.repository;
 import com.pugazhtex.model.Enquiry;
 import com.pugazhtex.model.EnquiryStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,11 +20,26 @@ import java.util.Optional;
 @Repository
 public interface EnquiryRepository extends JpaRepository<Enquiry, Long> {
     Optional<Enquiry> findByEnquiryReference(String enquiryReference);
+
+    @EntityGraph(attributePaths = {"user", "product"})
+    Page<Enquiry> findByUser_IdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "product"})
+    Page<Enquiry> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "product"})
+    Page<Enquiry> findByStatusOrderByCreatedAtDesc(EnquiryStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"user", "product"})
+    List<Enquiry> findTop5ByOrderByCreatedAtDesc();
+
+    @Query("SELECT DISTINCT e FROM Enquiry e LEFT JOIN FETCH e.user LEFT JOIN FETCH e.product LEFT JOIN FETCH e.messages WHERE e.id = :id")
+    Optional<Enquiry> findDetailById(@Param("id") Long id);
+
     List<Enquiry> findByUser_IdOrderByCreatedAtDesc(Long userId);
     List<Enquiry> findAllByOrderByCreatedAtDesc();
     List<Enquiry> findByStatusOrderByCreatedAtDesc(EnquiryStatus status);
     long countByStatus(EnquiryStatus status);
-    List<Enquiry> findTop5ByOrderByCreatedAtDesc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Enquiry e WHERE e.id = :id")

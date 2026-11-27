@@ -4,15 +4,13 @@ import com.pugazhtex.dto.DashboardDto.DashboardStatsResponse;
 import com.pugazhtex.dto.EnquiryDto.EnquiryResponse;
 import com.pugazhtex.dto.OrderDto.OrderResponse;
 import com.pugazhtex.dto.AuthDto.UserDto;
-import com.pugazhtex.model.EnquiryStatus;
-import com.pugazhtex.model.OrderStatus;
-import com.pugazhtex.model.Role;
+import com.pugazhtex.model.*;
 import com.pugazhtex.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -22,19 +20,25 @@ public class DashboardService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final EnquiryRepository enquiryRepository;
+    private final EnquiryMessageRepository enquiryMessageRepository;
 
     public DashboardService(
             UserRepository userRepository,
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             OrderRepository orderRepository,
-            EnquiryRepository enquiryRepository) {
+            OrderItemRepository orderItemRepository,
+            EnquiryRepository enquiryRepository,
+            EnquiryMessageRepository enquiryMessageRepository) {
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
         this.enquiryRepository = enquiryRepository;
+        this.enquiryMessageRepository = enquiryMessageRepository;
     }
 
     @Transactional(readOnly = true)
@@ -45,40 +49,64 @@ public class DashboardService {
         stats.setTotalProducts(productRepository.count());
         stats.setTotalCategories(categoryRepository.count());
 
-        stats.setTotalOrders(orderRepository.count());
-        stats.setPendingOrders(orderRepository.countByStatus(OrderStatus.PENDING));
-        stats.setConfirmedOrders(orderRepository.countByStatus(OrderStatus.CONFIRMED));
-        stats.setProcessingOrders(orderRepository.countByStatus(OrderStatus.PROCESSING));
-        stats.setCompletedOrders(orderRepository.countByStatus(OrderStatus.DELIVERED));
-        stats.setCancelledOrders(orderRepository.countByStatus(OrderStatus.CANCELLED));
+        // Single SQL GROUP BY query for all order status counts + total orders
+        Map<OrderStatus, Long> statusCounts = new EnumMap<>(OrderStatus.class);
+        long totalOrders = 0L;
+        for (Object[] row : orderRepository.countOrdersGroupedByStatus()) {
+            OrderStatus st = (OrderStatus) row[0];
+            long count = ((Number) row[1]).longValue();
+            if (st != null) {
+                statusCounts.put(st, count);
+            }
+            totalOrders += count;
+        }
+        stats.setTotalOrders(totalOrders);
+        stats.setPendingOrders(statusCounts.getOrDefault(OrderStatus.PENDING, 0L));
+        stats.setConfirmedOrders(statusCounts.getOrDefault(OrderStatus.CONFIRMED, 0L));
+        stats.setProcessingOrders(statusCounts.getOrDefault(OrderStatus.PROCESSING, 0L));
+        stats.setCompletedOrders(statusCounts.getOrDefault(OrderStatus.DELIVERED, 0L));
+        stats.setCancelledOrders(statusCounts.getOrDefault(OrderStatus.CANCELLED, 0L));
 
-        // Calculate total revenue from non-cancelled orders
-        BigDecimal revenue = orderRepository.findAll().stream()
-                .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
-                .map(o -> o.getTotalAmount())
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        stats.setTotalRevenue(revenue);
+        // Single SQL SUM aggregate query for revenue from non-cancelled orders
+        BigDecimal revenue = orderRepository.sumNonCancelledRevenue();
+        stats.setTotalRevenue(revenue != null ? revenue : BigDecimal.ZERO);
 
         stats.setTotalEnquiries(enquiryRepository.count());
-        long unanswered = enquiryRepository.countByStatus(EnquiryStatus.NEW);
-        stats.setUnansweredEnquiries(unanswered);
+        stats.setUnansweredEnquiries(enquiryRepository.countByStatus(EnquiryStatus.NEW));
 
         return stats;
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getRecentOrders() {
-        return orderRepository.findTop5ByOrderByCreatedAtDesc()
+        List<Order> orders = orderRepository.findTop5ByOrderByCreatedAtDesc();
+        if (orders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).collect(Collectors.toList());
+        Map<Long, List<OrderItem>> itemsByOrderId = orderItemRepository.findByOrder_IdIn(orderIds)
                 .stream()
-                .map(OrderResponse::new)
+                .collect(Collectors.groupingBy(OrderItem::getOrderId));
+
+        return orders.stream()
+                .map(o -> new OrderResponse(o, itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public List<EnquiryResponse> getRecentEnquiries() {
-        return enquiryRepository.findTop5ByOrderByCreatedAtDesc()
+        List<Enquiry> enquiries = enquiryRepository.findTop5ByOrderByCreatedAtDesc();
+        if (enquiries.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> enquiryIds = enquiries.stream().map(Enquiry::getId).collect(Collectors.toList());
+        Map<Long, List<EnquiryMessage>> messagesByEnquiryId = enquiryMessageRepository
+                .findByEnquiry_IdInOrderByCreatedAtAsc(enquiryIds)
                 .stream()
-                .map(EnquiryResponse::new)
+                .collect(Collectors.groupingBy(EnquiryMessage::getEnquiryId));
+
+        return enquiries.stream()
+                .map(e -> new EnquiryResponse(e, messagesByEnquiryId.getOrDefault(e.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 

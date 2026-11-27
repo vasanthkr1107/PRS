@@ -18,6 +18,9 @@ public class ProductImage {
     @JsonIgnore
     private Product product;
 
+    @Column(name = "product_id", insertable = false, updatable = false)
+    private String productId;
+
     @Column(name = "image_url", nullable = false)
     private String imageUrl;
 
@@ -53,6 +56,8 @@ public class ProductImage {
 
     public Product getProduct() { return product; }
     public void setProduct(Product product) { this.product = product; }
+
+    public String getProductId() { return productId != null ? productId : (product != null ? product.getId() : null); }
 
     public String getImageUrl() { return imageUrl; }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }

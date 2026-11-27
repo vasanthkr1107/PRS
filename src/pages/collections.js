@@ -3,6 +3,7 @@ import { addToCart, isInWishlist, toggleWishlist } from "../services/cart.js";
 import { isAuthenticated } from "../services/auth.js";
 import { apiGet } from "../services/api.js";
 import { showToast } from "../components/toast.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 export function renderCollectionsPage(searchParams = {}) {
   const initialCategory = searchParams.category || "all";
@@ -80,18 +81,27 @@ export function renderCollectionsPage(searchParams = {}) {
         <div class="catalog-grid" id="catalog-grid" aria-live="polite">
           <!-- Populated by JS -->
         </div>
+
+        <!-- Pagination: Load More Products -->
+        <div id="catalog-load-more-wrap" style="text-align:center; margin:28px 0 12px;"></div>
       </div>
     </div>
   `;
 }
 
 export async function initCollectionsEvents(searchParams = {}) {
+  const PAGE_SIZE = 20;
   let activeCategory = searchParams.category || "all";
   let activeSort = "featured";
   let searchQuery = "";
   let catalogProducts = [...PRODUCTS];
+  let currentPage = 0;
+  let totalPages = 1;
+  let totalElements = catalogProducts.length;
+  let isLoadingMore = false;
 
   const grid = document.getElementById("catalog-grid");
+  const loadMoreWrap = document.getElementById("catalog-load-more-wrap");
   const countEl = document.getElementById("filter-result-count");
   const pillsWrap = document.getElementById("category-pills");
   const searchInput = document.getElementById("collection-search-input");
@@ -111,17 +121,71 @@ export async function initCollectionsEvents(searchParams = {}) {
     };
   }
 
+  async function fetchProductsPage(pageToLoad = 0, append = false) {
+    const params = new URLSearchParams();
+    params.set("page", String(pageToLoad));
+    params.set("size", String(PAGE_SIZE));
+    if (activeCategory && activeCategory !== "all") {
+      params.set("category", activeCategory);
+    }
+    const res = await apiGet(`/api/products?${params.toString()}`);
+    const items = Array.isArray(res) ? res : (Array.isArray(res?.content) ? res.content : []);
+    const normalized = items.map(normalizeProduct);
+
+    currentPage = Array.isArray(res) ? 0 : Number(res?.page ?? pageToLoad);
+    totalPages = Array.isArray(res) ? 1 : Number(res?.totalPages ?? 1);
+    totalElements = Array.isArray(res) ? normalized.length : Number(res?.totalElements ?? normalized.length);
+
+    if (append) {
+      const existingIds = new Set(catalogProducts.map((p) => p.id));
+      catalogProducts = [...catalogProducts, ...normalized.filter((p) => !existingIds.has(p.id))];
+    } else if (normalized.length > 0 || !Array.isArray(res)) {
+      catalogProducts = normalized;
+    }
+    filterAndSortProducts();
+  }
+
+  function renderLoadMoreControl() {
+    if (!loadMoreWrap) return;
+    if (currentPage + 1 < totalPages) {
+      loadMoreWrap.innerHTML = `
+        <button class="button button--secondary" id="btn-load-more-sarees" type="button" ${isLoadingMore ? "disabled" : ""}>
+          ${isLoadingMore ? "Loading more sarees…" : `Load More Sarees (${catalogProducts.length} of ${totalElements})`}
+        </button>
+      `;
+      document.getElementById("btn-load-more-sarees")?.addEventListener("click", async () => {
+        if (isLoadingMore) return;
+        isLoadingMore = true;
+        renderLoadMoreControl();
+        try {
+          await fetchProductsPage(currentPage + 1, true);
+        } catch (err) {
+          showToast("Failed to load more sarees", "error");
+        } finally {
+          isLoadingMore = false;
+          renderLoadMoreControl();
+        }
+      });
+    } else {
+      loadMoreWrap.innerHTML = "";
+    }
+  }
+
   function bindCategoryPills() {
     const pills = document.querySelectorAll("[data-category]");
     pills.forEach((pill) => {
-      pill.addEventListener("click", () => {
+      pill.addEventListener("click", async () => {
         activeCategory = pill.dataset.category;
         pills.forEach((p) => {
           const isMatch = p === pill;
           p.classList.toggle("is-active", isMatch);
           p.setAttribute("aria-selected", String(isMatch));
         });
-        filterAndSortProducts();
+        try {
+          await fetchProductsPage(0, false);
+        } catch {
+          filterAndSortProducts();
+        }
       });
     });
   }
@@ -157,6 +221,7 @@ export async function initCollectionsEvents(searchParams = {}) {
     }
 
     renderGrid(list);
+    renderLoadMoreControl();
   }
 
   // Render immediately, then hydrate live products & categories from Spring Boot / MySQL
@@ -164,14 +229,10 @@ export async function initCollectionsEvents(searchParams = {}) {
   filterAndSortProducts();
 
   try {
-    const [liveProducts, liveCategories] = await Promise.all([
-      apiGet("/api/products"),
-      apiGet("/api/categories").catch(() => null)
+    const [liveCategories] = await Promise.all([
+      apiGet("/api/categories").catch(() => null),
+      fetchProductsPage(0, false)
     ]);
-
-    if (Array.isArray(liveProducts) && liveProducts.length > 0) {
-      catalogProducts = liveProducts.map(normalizeProduct);
-    }
 
     if (Array.isArray(liveCategories) && liveCategories.length > 0 && pillsWrap) {
       const allCats = [{ id: "all", label: "All Sarees" }, ...liveCategories];
@@ -181,18 +242,16 @@ export async function initCollectionsEvents(searchParams = {}) {
         <button 
           class="filter-pill ${cat.id === activeCategory ? "is-active" : ""}" 
           type="button" 
-          data-category="${cat.id}"
+          data-category="${escapeHtml(cat.id)}"
           role="tab"
           aria-selected="${cat.id === activeCategory}">
-          ${cat.label}
+          ${escapeHtml(cat.label)}
         </button>
       `
         )
         .join("");
       bindCategoryPills();
     }
-
-    filterAndSortProducts();
   } catch (err) {
     console.warn("Using fallback catalog data:", err);
   }
@@ -226,16 +285,22 @@ export async function initCollectionsEvents(searchParams = {}) {
     grid.innerHTML = list
       .map((p) => {
         const inWish = isInWishlist(p.id);
+        const safeId = escapeHtml(p.id);
+        const safeName = escapeHtml(p.name);
+        const safeImage = escapeHtml(p.image);
+        const safeTag = escapeHtml(p.tag);
+        const safeCategoryLabel = escapeHtml(p.categoryLabel);
+        const safeFabric = escapeHtml(p.fabric);
         return `
-        <article class="product-catalog-card" data-product-id="${p.id}">
+        <article class="product-catalog-card" data-product-id="${safeId}">
           <div class="product-media-wrap">
-            <img src="${p.image}" alt="${p.name}" loading="lazy" />
-            <span class="product-badge">${p.tag}</span>
+            <img src="${safeImage}" alt="${safeName}" loading="lazy" />
+            <span class="product-badge">${safeTag}</span>
 
             <button 
               class="wishlist-toggle-btn ${inWish ? "is-active" : ""}" 
               type="button" 
-              data-wishlist="${p.id}" 
+              data-wishlist="${safeId}" 
               aria-label="${inWish ? "Remove from wishlist" : "Add to wishlist"}"
               aria-pressed="${inWish}">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="${inWish ? "#D4AF37" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -243,19 +308,19 @@ export async function initCollectionsEvents(searchParams = {}) {
               </svg>
             </button>
 
-            <a class="product-quick-view" href="#/product/${p.id}">
+            <a class="product-quick-view" href="#/product/${encodeURIComponent(p.id)}">
               <span>View Details</span>
               <span aria-hidden="true">↗</span>
             </a>
           </div>
 
           <div class="product-card-details">
-            <span class="card-category-tag">${p.categoryLabel}</span>
+            <span class="card-category-tag">${safeCategoryLabel}</span>
             <h3 class="card-product-title">
-              <a href="#/product/${p.id}">${p.name}</a>
+              <a href="#/product/${encodeURIComponent(p.id)}">${safeName}</a>
             </h3>
             
-            <p class="card-fabric-spec">${p.fabric}</p>
+            <p class="card-fabric-spec">${safeFabric}</p>
 
             <div class="card-price-action-row">
               <div class="price-box">
@@ -263,7 +328,7 @@ export async function initCollectionsEvents(searchParams = {}) {
                 <small class="price-note">Boutique verified</small>
               </div>
 
-              <button class="button button--primary card-add-bag-btn" type="button" data-add-cart="${p.id}">
+              <button class="button button--primary card-add-bag-btn" type="button" data-add-cart="${safeId}">
                 <span>Add to Bag</span>
                 <span class="btn-plus" aria-hidden="true">＋</span>
               </button>

@@ -67,4 +67,14 @@ public class AuthController {
         authService.changePassword(userId, req);
         return ResponseEntity.ok(Collections.singletonMap("message", "Password changed successfully"));
     }
+
+    @PostMapping("/logout-all")
+    public ResponseEntity<Map<String, String>> logoutAll(HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("authenticatedUserId");
+        if (userId == null) {
+            return ResponseEntity.status(401).build();
+        }
+        authService.logoutAll(userId);
+        return ResponseEntity.ok(Collections.singletonMap("message", "All active sessions have been revoked"));
+    }
 }

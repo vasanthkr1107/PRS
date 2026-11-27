@@ -14,12 +14,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -32,6 +41,8 @@ public class ProductImageService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductImageService.class);
     private static final String DEFAULT_FALLBACK_IMAGE = "/images/pugazh-royal-blue-copper-zari.jpg";
+    private static final int MAX_IMAGE_DIMENSION_PX = 1600;
+    private static final float JPEG_COMPRESSION_QUALITY = 0.85f;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
@@ -106,10 +117,10 @@ public class ProductImageService {
                     + ", attempted to add " + files.size() + ").");
         }
 
-        // Validate ALL files up front before persisting anything to disk or DB
-        List<ValidatedFile> validated = new ArrayList<>();
+        // Validate and re-encode ALL files up front (strips EXIF/GPS & polyglot payloads, caps at 1600px JPEG)
+        List<ReencodedImage> validated = new ArrayList<>();
         for (MultipartFile file : files) {
-            validated.add(validateImageFile(file));
+            validated.add(validateAndReencodeImage(file));
         }
 
         if (replacingInitialPlaceholder) {
@@ -148,16 +159,14 @@ public class ProductImageService {
         List<Path> writtenPaths = new ArrayList<>();
         try {
             for (int i = 0; i < validated.size(); i++) {
-                ValidatedFile vf = validated.get(i);
-                String safeFileName = UUID.randomUUID() + "." + vf.extension();
+                ReencodedImage imgData = validated.get(i);
+                String safeFileName = UUID.randomUUID() + "." + imgData.extension();
                 Path targetPath = productUploadDir.resolve(safeFileName).normalize();
                 if (!targetPath.startsWith(productUploadDir)) {
                     throw new IllegalArgumentException("Invalid file destination.");
                 }
 
-                try (InputStream is = vf.file().getInputStream()) {
-                    Files.copy(is, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                }
+                Files.write(targetPath, imgData.bytes());
                 writtenPaths.add(targetPath);
 
                 String relativeUrl = "/uploads/products/" + safeFileName;
@@ -169,8 +178,8 @@ public class ProductImageService {
                 entity.setProduct(product);
                 entity.setImageUrl(relativeUrl);
                 entity.setFileName(safeFileName);
-                entity.setContentType(vf.contentType());
-                entity.setFileSize(vf.file().getSize());
+                entity.setContentType(imgData.contentType());
+                entity.setFileSize((long) imgData.bytes().length);
                 entity.setDisplayOrder(nextOrder++);
                 entity.setIsPrimary(makePrimary);
                 ProductImage savedEntity = productImageRepository.save(entity);
@@ -183,7 +192,7 @@ public class ProductImageService {
             }
             productRepository.save(product);
         } catch (RuntimeException | IOException ex) {
-            // Rollback any physical files copied during a failed batch
+            // Rollback any physical files written during a failed batch
             for (Path p : writtenPaths) {
                 try { Files.deleteIfExists(p); } catch (IOException ignored) {}
             }
@@ -272,9 +281,9 @@ public class ProductImageService {
         }
     }
 
-    private record ValidatedFile(MultipartFile file, String extension, String contentType) {}
+    private record ReencodedImage(byte[] bytes, String extension, String contentType) {}
 
-    private ValidatedFile validateImageFile(MultipartFile file) throws IOException {
+    private ReencodedImage validateAndReencodeImage(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Uploaded image file must not be empty.");
         }
@@ -318,7 +327,66 @@ public class ProductImageService {
             throw new IllegalArgumentException("File content does not match declared image format '" + extension.toUpperCase(Locale.ROOT) + "' (corrupted or spoofed file rejected).");
         }
 
-        return new ValidatedFile(file, extension, contentType.toLowerCase(Locale.ROOT));
+        // Decode pixels via ImageIO and re-encode as compressed JPEG (max 1600px) to strip EXIF/GPS and polyglot payloads
+        BufferedImage decoded;
+        try (InputStream is = file.getInputStream()) {
+            decoded = ImageIO.read(is);
+        }
+        if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
+            throw new IllegalArgumentException("Uploaded image could not be decoded (corrupted or unsupported image payload).");
+        }
+
+        byte[] jpegBytes = resizeAndEncodeJpeg(decoded);
+        return new ReencodedImage(jpegBytes, "jpg", "image/jpeg");
+    }
+
+    private byte[] resizeAndEncodeJpeg(BufferedImage source) throws IOException {
+        int srcW = source.getWidth();
+        int srcH = source.getHeight();
+        int targetW = srcW;
+        int targetH = srcH;
+
+        if (srcW > MAX_IMAGE_DIMENSION_PX || srcH > MAX_IMAGE_DIMENSION_PX) {
+            double scale = Math.min(
+                    (double) MAX_IMAGE_DIMENSION_PX / srcW,
+                    (double) MAX_IMAGE_DIMENSION_PX / srcH
+            );
+            targetW = Math.max(1, (int) Math.round(srcW * scale));
+            targetH = Math.max(1, (int) Math.round(srcH * scale));
+        }
+
+        // Draw onto a fresh RGB canvas (flattens alpha on white & discards all EXIF/ICC/GPS/trailing bytes)
+        BufferedImage cleanCanvas = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2d = cleanCanvas.createGraphics();
+        try {
+            g2d.setColor(Color.WHITE);
+            g2d.fillRect(0, 0, targetW, targetH);
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2d.drawImage(source, 0, 0, targetW, targetH, null);
+        } finally {
+            g2d.dispose();
+        }
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpeg");
+        if (!writers.hasNext()) {
+            throw new IllegalStateException("No JPEG ImageWriter available in JVM.");
+        }
+        ImageWriter writer = writers.next();
+        try (MemoryCacheImageOutputStream ios = new MemoryCacheImageOutputStream(out)) {
+            writer.setOutput(ios);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            if (param.canWriteCompressed()) {
+                param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+                param.setCompressionQuality(JPEG_COMPRESSION_QUALITY);
+            }
+            writer.write(null, new IIOImage(cleanCanvas, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
     }
 
     private String safeDisplayName(String original) {
