@@ -1,4 +1,5 @@
 import { PRODUCTS, formatPrice } from "../data/products.js";
+import { apiGet } from "../services/api.js";
 import { GOOGLE_REVIEWS, getReviewStats, getVisitorReviews } from "../services/reviews.js";
 
 const PHONE = "+919443118717";
@@ -180,7 +181,7 @@ export function renderHomePage() {
               <p>Hand-selected by our master weavers</p>
             </div>
             
-            <div class="product-grid">
+            <div class="product-grid" id="featured-products-grid">
               ${featuredProducts.map((p) => renderProductCard(p)).join("")}
             </div>
           </div>
@@ -437,6 +438,19 @@ function renderProductCard(p) {
 }
 
 export function initHomeEvents() {
+  // Static catalogue ids can differ from the database; show live products so add-to-bag always resolves.
+  apiGet("/api/products")
+    .then((live) => {
+      const grid = document.getElementById("featured-products-grid");
+      if (grid && Array.isArray(live) && live.length) {
+        grid.innerHTML = live
+          .slice(0, 4)
+          .map((p) => renderProductCard({ tag: "BOUTIQUE EDIT", categoryLabel: "Boutique Saree", ...p, price: Number(p.price || 0) }))
+          .join("");
+      }
+    })
+    .catch(() => {});
+
   // Initialize reviews carousel
   let currentIndex = 0;
   const slideTarget = document.getElementById("review-slide-target");

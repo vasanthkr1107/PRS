@@ -34,9 +34,11 @@ function normalizeDetailProduct(p) {
   };
 }
 
+let liveCatalog = null;
+
 function buildProductDetailHtml(product) {
   const inWish = isInWishlist(product.id);
-  const relatedProducts = PRODUCTS.filter(
+  const relatedProducts = (liveCatalog || PRODUCTS).map((p) => ({ tag: "BOUTIQUE EDIT", ...p, category: p.category || p.categoryId })).filter(
     (p) => p.category === product.category && p.id !== product.id
   ).slice(0, 3);
 
@@ -349,6 +351,13 @@ export function renderProductDetailPage(productId) {
 export async function initProductDetailEvents(productId) {
   const root = document.getElementById("product-detail-root");
   let product = normalizeDetailProduct(getProductById(productId));
+
+  try {
+    const all = await apiGet("/api/products");
+    if (Array.isArray(all) && all.length) liveCatalog = all;
+  } catch (err) {
+    /* fall back to static catalogue */
+  }
 
   // Always hydrate live product + uploaded gallery images from backend API
   try {
