@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, apiDelete, getAuthToken, resolveApiUrl, rewriteUploadUrls } from "./api.js";
+import { apiGet, apiPost, apiPut, apiDelete, getAuthToken, resolveApiUrl } from "./api.js";
 
 export async function getDashboardStatistics() {
   try {
@@ -139,8 +139,7 @@ export function uploadProductImages(productId, files, primaryIndex = null, onPro
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         if (typeof onProgress === "function") onProgress(100);
-        const normalized = rewriteUploadUrls(data);
-        resolve({ success: true, images: Array.isArray(normalized) ? normalized : [] });
+        resolve({ success: true, images: Array.isArray(data) ? data : [] });
       } else {
         resolve({
           success: false,

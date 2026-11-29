@@ -1,5 +1,6 @@
 package com.pugazhtex.config;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -80,6 +81,8 @@ public class SecurityConfig {
                 })
             )
             .authorizeHttpRequests(auth -> auth
+                // Allow internal SPA forwards to /index.html
+                .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
                 // Public frontend SPA & static assets (unified single-host deployment)
                 .requestMatchers(HttpMethod.GET,
                     "/",
@@ -111,6 +114,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/orders/*", "/api/enquiries/*").hasAnyRole("MEMBER", "ADMIN")
 
                 // All other API endpoints require authentication
+                .requestMatchers("/api/**").authenticated()
+
+                // Non-/api GET routes fall through to SpaForwardController -> /index.html
+                .requestMatchers(HttpMethod.GET, "/**").permitAll()
                 .anyRequest().authenticated()
             );
 
