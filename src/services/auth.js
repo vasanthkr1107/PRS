@@ -1,5 +1,5 @@
 // Authentication Service communicating with Spring Boot REST API
-import { apiGet, apiPost, setAuthToken, getAuthToken } from "./api.js";
+import { apiGet, apiPost, apiDelete, setAuthToken, getAuthToken, resolveApiUrl } from "./api.js";
 
 const USER_CACHE_KEY = "pugazhtex_user_cache";
 const authListeners = new Set();
@@ -159,6 +159,7 @@ export async function signup({ name, email, phone, password, confirmPassword, te
 export function updateProfile({ name, phone, address }) {
   const current = getCachedUser();
   if (!current) return { success: false, error: "Not authenticated" };
+  const rememberMe = localStorage.getItem(USER_CACHE_KEY) !== null;
   const updated = {
     ...current,
     fullName: name || current.fullName,
@@ -166,9 +167,69 @@ export function updateProfile({ name, phone, address }) {
     phone: phone || current.phone,
     address: address || current.address
   };
-  setCachedUser(updated, true);
+  setCachedUser(updated, rememberMe);
   emitAuthChange(updated);
   return { success: true, user: updated };
+}
+
+export async function uploadProfilePicture(file) {
+  const token = getAuthToken();
+  if (!token) {
+    return { success: false, error: "Please sign in to upload a profile picture." };
+  }
+  if (!file) {
+    return { success: false, error: "Please select an image file from your computer." };
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch(resolveApiUrl("/api/auth/me/avatar"), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`
+      },
+      body: formData
+    });
+
+    if (res.status === 401) {
+      setAuthToken(null);
+      window.dispatchEvent(new CustomEvent("pugazhtex:unauthorized"));
+      return { success: false, error: "Session expired. Please sign in again." };
+    }
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        success: false,
+        error: (data && data.error) || `Upload failed with status ${res.status}`
+      };
+    }
+
+    const current = getCachedUser() || {};
+    const rememberMe = localStorage.getItem(USER_CACHE_KEY) !== null;
+    const mergedUser = { ...current, ...data };
+    setCachedUser(mergedUser, rememberMe);
+    emitAuthChange(mergedUser);
+    return { success: true, user: mergedUser };
+  } catch (err) {
+    return { success: false, error: err.message || "Network error during profile photo upload" };
+  }
+}
+
+export async function removeProfilePicture() {
+  try {
+    const data = await apiDelete("/api/auth/me/avatar");
+    const current = getCachedUser() || {};
+    const rememberMe = localStorage.getItem(USER_CACHE_KEY) !== null;
+    const mergedUser = { ...current, ...data, profileImage: null };
+    setCachedUser(mergedUser, rememberMe);
+    emitAuthChange(mergedUser);
+    return { success: true, user: mergedUser };
+  } catch (err) {
+    return { success: false, error: err.message || "Failed to remove profile picture" };
+  }
 }
 
 export function logout() {

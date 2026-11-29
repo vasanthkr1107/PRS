@@ -1,4 +1,5 @@
 import { apiGet, apiPost, apiPut, apiDelete, getAuthToken } from "./api.js";
+import { subscribeAuth, isMember } from "./auth.js";
 import { getProductById } from "../data/products.js";
 
 const cartListeners = new Set();
@@ -29,9 +30,39 @@ export function subscribeWishlist(fn) {
   return () => wishlistListeners.delete(fn);
 }
 
+function applyCartResponse(res) {
+  const items = (res?.items || []).map((i) => {
+    const staticProd = getProductById(i.productId);
+    return {
+      id: i.id,
+      productId: i.productId,
+      product: staticProd || {
+        id: i.productId,
+        name: i.productName,
+        price: i.price,
+        image: i.productImage,
+        categoryLabel: i.categoryName || "Pure Silk",
+        fabric: i.fabric || "Pure Silk"
+      },
+      qty: i.quantity,
+      quantity: i.quantity,
+      price: i.price,
+      lineTotal: i.lineTotal
+    };
+  });
+  const computedQty = items.reduce((acc, item) => acc + (item.qty || 1), 0);
+  cachedCart = {
+    items,
+    subtotal: res?.subtotal || 0,
+    totalQuantity: typeof res?.totalQuantity === "number" ? res.totalQuantity : computedQty
+  };
+  emitCartChange();
+  return cachedCart;
+}
+
 // Fetch Cart from MySQL via Spring Boot
 export async function fetchCart() {
-  if (!getAuthToken()) {
+  if (!getAuthToken() || !isMember()) {
     cachedCart = { items: [], subtotal: 0, totalQuantity: 0 };
     emitCartChange();
     return cachedCart;
@@ -39,31 +70,7 @@ export async function fetchCart() {
   try {
     const res = await apiGet("/api/cart");
     if (res) {
-      cachedCart = {
-        items: (res.items || []).map((i) => {
-          const staticProd = getProductById(i.productId);
-          return {
-            id: i.id,
-            productId: i.productId,
-            product: staticProd || {
-              id: i.productId,
-              name: i.productName,
-              price: i.price,
-              image: i.productImage,
-              categoryLabel: i.categoryName || "Pure Silk",
-              fabric: i.fabric || "Pure Silk"
-            },
-            qty: i.quantity,
-            quantity: i.quantity,
-            price: i.price,
-            lineTotal: i.lineTotal
-          };
-        }),
-        subtotal: res.subtotal || 0,
-        totalQuantity: res.totalQuantity || 0
-      };
-      emitCartChange();
-      return cachedCart;
+      return applyCartResponse(res);
     }
   } catch (err) {
     console.error("fetchCart error:", err);
@@ -94,7 +101,11 @@ export async function addToCart(productId, quantity = 1) {
   try {
     const res = await apiPost("/api/cart/items", { productId, quantity });
     if (res) {
-      await fetchCart();
+      if (Array.isArray(res.items)) {
+        applyCartResponse(res);
+      } else {
+        await fetchCart();
+      }
       return { success: true };
     }
   } catch (err) {
@@ -124,15 +135,12 @@ export async function updateQuantity(targetId, quantity) {
   const item = cachedCart.items.find((i) => i.productId === targetId || String(i.id) === String(targetId));
   const itemId = item ? item.id : targetId;
   try {
-    await apiPut(`/api/cart/items/${itemId}`, { quantity });
-    if (item) {
-      item.qty = quantity;
-      item.quantity = quantity;
-      cachedCart.totalQuantity = cachedCart.items.reduce((s, i) => s + (i.qty || 1), 0);
-      cachedCart.subtotal = cachedCart.items.reduce((s, i) => s + (i.price * (i.qty || 1)), 0);
-      emitCartChange();
+    const res = await apiPut(`/api/cart/items/${itemId}`, { quantity });
+    if (res && Array.isArray(res.items)) {
+      applyCartResponse(res);
+    } else {
+      await fetchCart();
     }
-    await fetchCart();
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
@@ -154,12 +162,12 @@ export async function removeFromCart(targetId) {
   const item = cachedCart.items.find((i) => i.productId === targetId || String(i.id) === String(targetId));
   const param = item ? (item.id || item.productId) : targetId;
   try {
-    await apiDelete(`/api/cart/items/${param}`);
-    cachedCart.items = cachedCart.items.filter((i) => i.productId !== targetId && String(i.id) !== String(targetId));
-    cachedCart.totalQuantity = cachedCart.items.reduce((s, i) => s + (i.qty || 1), 0);
-    cachedCart.subtotal = cachedCart.items.reduce((s, i) => s + (i.price * (i.qty || 1)), 0);
-    emitCartChange();
-    await fetchCart();
+    const res = await apiDelete(`/api/cart/items/${param}`);
+    if (res && Array.isArray(res.items)) {
+      applyCartResponse(res);
+    } else {
+      await fetchCart();
+    }
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
@@ -184,7 +192,7 @@ export async function clearCart() {
 
 // Wishlist operations
 export async function fetchWishlist() {
-  if (!getAuthToken()) {
+  if (!getAuthToken() || !isMember()) {
     cachedWishlist = [];
     emitWishlistChange();
     return cachedWishlist;
@@ -242,8 +250,22 @@ export async function toggleWishlist(productId) {
   }
 }
 
-// Initial fetch if user is logged in
-if (typeof window !== "undefined" && getAuthToken()) {
-  fetchCart();
-  fetchWishlist();
+// Keep cart and wishlist synchronized on login / logout / session refresh
+if (typeof window !== "undefined") {
+  subscribeAuth((user) => {
+    if (user && user.role === "MEMBER" && getAuthToken()) {
+      fetchCart();
+      fetchWishlist();
+    } else {
+      cachedCart = { items: [], subtotal: 0, totalQuantity: 0 };
+      cachedWishlist = [];
+      emitCartChange();
+      emitWishlistChange();
+    }
+  });
+
+  if (getAuthToken() && isMember()) {
+    fetchCart();
+    fetchWishlist();
+  }
 }

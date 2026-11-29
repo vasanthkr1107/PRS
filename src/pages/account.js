@@ -1,10 +1,33 @@
-import { getCurrentUser, logout, updateProfile } from "../services/auth.js";
+import { getCurrentUser, logout, updateProfile, uploadProfilePicture, removeProfilePicture } from "../services/auth.js";
 import { getMyOrders } from "../services/orders.js";
 import { getMyEnquiries, sendCustomerMessage } from "../services/enquiries.js";
 import { getWishlist, removeFromWishlist, addToCart, getCartCount } from "../services/cart.js";
 import { formatPrice } from "../data/products.js";
 import { showToast } from "../components/toast.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
+
+const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+function validateAvatarFile(file) {
+  if (!file) return "Please select an image file.";
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!["jpg", "jpeg", "png", "webp"].includes(ext) || (file.type && !ALLOWED_AVATAR_TYPES.has(file.type.toLowerCase()))) {
+    return "Please select a JPG, PNG, or WEBP image from your computer.";
+  }
+  if (file.size > MAX_AVATAR_BYTES) {
+    return "Profile picture must be 5 MB or smaller.";
+  }
+  return null;
+}
+
+function renderAccountAvatarContent(user, fallbackInitial) {
+  if (user?.profileImage) {
+    const safeName = escapeHtml(user.fullName || user.name || "Member");
+    return `<img class="avatar-photo-img" src="${escapeHtml(user.profileImage)}" alt="${safeName}" />`;
+  }
+  return fallbackInitial;
+}
 
 export function renderAccountPage(activeTab = "overview") {
   const user = getCurrentUser();
@@ -16,13 +39,18 @@ export function renderAccountPage(activeTab = "overview") {
   const cartCount = getCartCount();
   const userInitial = escapeHtml(user.fullName ? user.fullName.charAt(0).toUpperCase() : (user.name ? user.name.charAt(0).toUpperCase() : "U"));
   const displayName = escapeHtml(user.fullName || user.name || "Silk Club Member");
+  const avatarInner = renderAccountAvatarContent(user, userInitial);
 
   return `
     <div class="page-account" id="top">
       <div class="container account-container">
         <!-- Dashboard Top Banner -->
         <div class="account-banner-card">
-          <div class="account-avatar-large">${userInitial}</div>
+          <div class="account-banner-avatar-wrap">
+            <div class="account-avatar-large" id="account-banner-avatar">${avatarInner}</div>
+            <input type="file" id="banner-avatar-input" class="is-hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+            <button type="button" class="account-avatar-quick-btn" id="banner-avatar-btn">Change Photo</button>
+          </div>
           <div class="account-user-meta">
             <span class="account-badge-pill">Boutique Silk Club Member</span>
             <h1 class="account-welcome-name">Vanakkam, ${displayName}</h1>
@@ -115,6 +143,37 @@ export async function initAccountEvents(refreshFn) {
 
   logoutHeaderBtn?.addEventListener("click", handleLogout);
   logoutSidebarBtn?.addEventListener("click", handleLogout);
+
+  // Quick profile photo upload from top banner
+  const bannerAvatarBtn = document.getElementById("banner-avatar-btn");
+  const bannerAvatarInput = document.getElementById("banner-avatar-input");
+  bannerAvatarBtn?.addEventListener("click", () => bannerAvatarInput?.click());
+  bannerAvatarInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateAvatarFile(file);
+    if (validationErr) {
+      showToast(validationErr, "error");
+      bannerAvatarInput.value = "";
+      return;
+    }
+    if (bannerAvatarBtn) {
+      bannerAvatarBtn.disabled = true;
+      bannerAvatarBtn.textContent = "Uploading…";
+    }
+    const res = await uploadProfilePicture(file);
+    if (res.success) {
+      showToast("Profile picture updated!", "success");
+      refreshFn?.();
+    } else {
+      showToast(res.error || "Failed to upload profile picture", "error");
+      if (bannerAvatarBtn) {
+        bannerAvatarBtn.disabled = false;
+        bannerAvatarBtn.textContent = "Change Photo";
+      }
+    }
+    bannerAvatarInput.value = "";
+  });
 
   // Read current tab
   const params = new URLSearchParams((window.location.hash.split("?")[1] || ""));
@@ -595,11 +654,34 @@ function renderProfileTab(container, user, refreshFn) {
   const name = escapeHtml(user.fullName || user.name || "");
   const phone = escapeHtml(user.phone || "");
   const email = escapeHtml(user.email || "");
+  const userInitial = escapeHtml((user.fullName || user.name || "U").charAt(0).toUpperCase());
+  const avatarInner = renderAccountAvatarContent(user, userInitial);
 
   container.innerHTML = `
     <div class="account-tab-pane is-active" id="pane-profile">
       <h2 class="pane-title">Profile &amp; Delivery Address</h2>
-      <p class="pane-subtitle">Keep your contact details up to date for smooth delivery and order verification.</p>
+      <p class="pane-subtitle">Keep your profile picture and contact details up to date for smooth delivery and order verification.</p>
+
+      <div class="profile-form-section profile-avatar-section">
+        <h3>Profile Picture</h3>
+        <div class="profile-avatar-uploader">
+          <div class="profile-avatar-preview" id="profile-avatar-preview">${avatarInner}</div>
+          <div class="profile-avatar-details">
+            <p class="profile-avatar-hint">Choose an image from your computer (JPG, PNG, or WEBP · max 5 MB).</p>
+            <div class="profile-avatar-actions">
+              <input type="file" id="profile-avatar-input" class="is-hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+              <button class="button button--primary button--sm" id="btn-upload-profile-avatar" type="button">
+                Upload Photo from Computer
+              </button>
+              ${user.profileImage ? `
+                <button class="button button--secondary button--sm" id="btn-remove-profile-avatar" type="button">
+                  Remove Photo
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
 
       <form class="account-profile-form" id="profile-edit-form">
         <div class="profile-form-section">
@@ -657,6 +739,50 @@ function renderProfileTab(container, user, refreshFn) {
       </form>
     </div>
   `;
+
+  const profileAvatarInput = document.getElementById("profile-avatar-input");
+  const uploadAvatarBtn = document.getElementById("btn-upload-profile-avatar");
+  const removeAvatarBtn = document.getElementById("btn-remove-profile-avatar");
+
+  uploadAvatarBtn?.addEventListener("click", () => profileAvatarInput?.click());
+  profileAvatarInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateAvatarFile(file);
+    if (validationErr) {
+      showToast(validationErr, "error");
+      profileAvatarInput.value = "";
+      return;
+    }
+    if (uploadAvatarBtn) {
+      uploadAvatarBtn.disabled = true;
+      uploadAvatarBtn.textContent = "Uploading…";
+    }
+    const res = await uploadProfilePicture(file);
+    if (res.success) {
+      showToast("Profile picture uploaded successfully!", "success");
+      refreshFn?.();
+    } else {
+      showToast(res.error || "Failed to upload profile picture", "error");
+      if (uploadAvatarBtn) {
+        uploadAvatarBtn.disabled = false;
+        uploadAvatarBtn.textContent = "Upload Photo from Computer";
+      }
+    }
+    profileAvatarInput.value = "";
+  });
+
+  removeAvatarBtn?.addEventListener("click", async () => {
+    removeAvatarBtn.disabled = true;
+    const res = await removeProfilePicture();
+    if (res.success) {
+      showToast("Profile picture removed.", "info");
+      refreshFn?.();
+    } else {
+      showToast(res.error || "Failed to remove profile picture", "error");
+      removeAvatarBtn.disabled = false;
+    }
+  });
 
   const profileForm = document.getElementById("profile-edit-form");
   profileForm?.addEventListener("submit", (e) => {

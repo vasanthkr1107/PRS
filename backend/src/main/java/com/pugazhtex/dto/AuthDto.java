@@ -91,6 +91,7 @@ public class AuthDto {
         private String phone;
         private Role role;
         private String accountStatus;
+        private String profileImage;
 
         public UserDto() {}
 
@@ -101,6 +102,7 @@ public class AuthDto {
             this.phone = user.getPhone();
             this.role = user.getRole();
             this.accountStatus = user.getAccountStatus();
+            this.profileImage = user.getProfileImage();
         }
 
         public Long getId() { return id; }
@@ -120,6 +122,9 @@ public class AuthDto {
 
         public String getAccountStatus() { return accountStatus; }
         public void setAccountStatus(String accountStatus) { this.accountStatus = accountStatus; }
+
+        public String getProfileImage() { return profileImage; }
+        public void setProfileImage(String profileImage) { this.profileImage = profileImage; }
     }
 
     public static class AuthResponse {

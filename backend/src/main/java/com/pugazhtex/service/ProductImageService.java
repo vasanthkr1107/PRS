@@ -284,6 +284,15 @@ public class ProductImageService {
     private record ReencodedImage(byte[] bytes, String extension, String contentType) {}
 
     private ReencodedImage validateAndReencodeImage(MultipartFile file) throws IOException {
+        byte[] jpegBytes = validateAndReencodeToJpeg(file, MAX_IMAGE_DIMENSION_PX);
+        return new ReencodedImage(jpegBytes, "jpg", "image/jpeg");
+    }
+
+    /**
+     * Validates extension, MIME type, size limit, and magic bytes, then decodes and re-encodes the image
+     * as a compressed JPEG capped at {@code maxDimensionPx} to strip EXIF/GPS metadata and polyglot payloads.
+     */
+    public byte[] validateAndReencodeToJpeg(MultipartFile file, int maxDimensionPx) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Uploaded image file must not be empty.");
         }
@@ -327,7 +336,7 @@ public class ProductImageService {
             throw new IllegalArgumentException("File content does not match declared image format '" + extension.toUpperCase(Locale.ROOT) + "' (corrupted or spoofed file rejected).");
         }
 
-        // Decode pixels via ImageIO and re-encode as compressed JPEG (max 1600px) to strip EXIF/GPS and polyglot payloads
+        // Decode pixels via ImageIO and re-encode as compressed JPEG to strip EXIF/GPS and polyglot payloads
         BufferedImage decoded;
         try (InputStream is = file.getInputStream()) {
             decoded = ImageIO.read(is);
@@ -336,20 +345,19 @@ public class ProductImageService {
             throw new IllegalArgumentException("Uploaded image could not be decoded (corrupted or unsupported image payload).");
         }
 
-        byte[] jpegBytes = resizeAndEncodeJpeg(decoded);
-        return new ReencodedImage(jpegBytes, "jpg", "image/jpeg");
+        return resizeAndEncodeJpeg(decoded, maxDimensionPx);
     }
 
-    private byte[] resizeAndEncodeJpeg(BufferedImage source) throws IOException {
+    private byte[] resizeAndEncodeJpeg(BufferedImage source, int maxDimensionPx) throws IOException {
         int srcW = source.getWidth();
         int srcH = source.getHeight();
         int targetW = srcW;
         int targetH = srcH;
 
-        if (srcW > MAX_IMAGE_DIMENSION_PX || srcH > MAX_IMAGE_DIMENSION_PX) {
+        if (srcW > maxDimensionPx || srcH > maxDimensionPx) {
             double scale = Math.min(
-                    (double) MAX_IMAGE_DIMENSION_PX / srcW,
-                    (double) MAX_IMAGE_DIMENSION_PX / srcH
+                    (double) maxDimensionPx / srcW,
+                    (double) maxDimensionPx / srcH
             );
             targetW = Math.max(1, (int) Math.round(srcW * scale));
             targetH = Math.max(1, (int) Math.round(srcH * scale));

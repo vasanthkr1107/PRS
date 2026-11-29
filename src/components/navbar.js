@@ -5,6 +5,17 @@ import { escapeHtml } from "../utils/escapeHtml.js";
 const PHONE = "+919443118717";
 const PHONE_DISPLAY = "094431 18717";
 
+let unsubscribeNavbarCart = null;
+let unsubscribeNavbarAuth = null;
+
+function renderAvatarInner(user, adminUser, safeUserInitial) {
+  if (user && user.profileImage) {
+    const safeAlt = escapeHtml(user.fullName || user.name || (adminUser ? "Admin" : "Member"));
+    return `<img class="avatar-photo-img" src="${escapeHtml(user.profileImage)}" alt="${safeAlt}" />`;
+  }
+  return adminUser ? "🛡️" : safeUserInitial;
+}
+
 export function renderNavbar(currentPath = "") {
   const user = getCurrentUser();
   const cartCount = getCartCount();
@@ -18,6 +29,7 @@ export function renderNavbar(currentPath = "") {
   const safeUserInitial = escapeHtml(userInitial);
   const safeFirstName = escapeHtml(firstName);
   const safeUserEmail = escapeHtml(user?.email || "");
+  const avatarInner = renderAvatarInner(user, adminUser, safeUserInitial);
 
   return `
     <div class="announcement-bar">
@@ -41,7 +53,7 @@ export function renderNavbar(currentPath = "") {
 
         <nav class="nav-links" id="desktop-nav" aria-label="Primary Navigation">
           <a class="nav-link ${currentPath === "" || currentPath === "/" ? "is-active" : ""}" href="#/">Home</a>
-          <a class="nav-link ${currentPath.startsWith("/collections") ? "is-active" : ""}" href="#/collections">Collections</a>
+          ${!adminUser ? `<a class="nav-link ${currentPath.startsWith("/collections") ? "is-active" : ""}" href="#/collections">Collections</a>` : ""}
           <a class="nav-link ${currentPath === "/about" ? "is-active" : ""}" href="#/about">About Us</a>
           <a class="nav-link ${currentPath === "/story" ? "is-active" : ""}" href="#/story">Our Story</a>
           <a class="nav-link ${currentPath === "/reviews" ? "is-active" : ""}" href="#/reviews">Reviews</a>
@@ -72,7 +84,7 @@ export function renderNavbar(currentPath = "") {
                 ? `
                 <div class="nav-auth-cluster">
                   <a class="nav-account-btn nav-account-btn--admin ${currentPath.startsWith("/admin") ? "is-active" : ""}" href="#/admin" aria-label="Admin Dashboard">
-                    <span class="account-avatar account-avatar--admin">🛡️</span>
+                    <span class="account-avatar account-avatar--admin" id="navbar-user-avatar">${avatarInner}</span>
                     <span class="account-name-short">Admin Dashboard</span>
                   </a>
                   <button class="nav-logout-btn" id="nav-logout-trigger" type="button" title="Sign Out">
@@ -84,7 +96,7 @@ export function renderNavbar(currentPath = "") {
                 : `
                 <div class="nav-auth-cluster">
                   <a class="nav-account-btn ${currentPath.startsWith("/account") ? "is-active" : ""}" href="#/account" aria-label="My Account, signed in as ${safeDisplayName}">
-                    <span class="account-avatar">${safeUserInitial}</span>
+                    <span class="account-avatar" id="navbar-user-avatar">${avatarInner}</span>
                     <span class="account-name-short">${safeFirstName}</span>
                   </a>
                   <button class="nav-logout-btn" id="nav-logout-trigger" type="button" title="Sign Out">
@@ -134,9 +146,9 @@ export function renderNavbar(currentPath = "") {
 
       <nav class="drawer-nav">
         <a class="drawer-link ${currentPath === "" || currentPath === "/" ? "is-active" : ""}" href="#/">Home</a>
-        <a class="drawer-link ${currentPath.startsWith("/collections") ? "is-active" : ""}" href="#/collections">Collections</a>
         ${!adminUser ? `
-          <a class="drawer-link ${currentPath === "/cart" ? "is-active" : ""}" href="#/cart">Shopping Bag (${cartCount})</a>
+          <a class="drawer-link ${currentPath.startsWith("/collections") ? "is-active" : ""}" href="#/collections">Collections</a>
+          <a class="drawer-link ${currentPath === "/cart" ? "is-active" : ""}" href="#/cart">Shopping Bag (<span id="drawer-bag-count">${cartCount}</span>)</a>
           <a class="drawer-link ${currentPath === "/account" ? "is-active" : ""}" href="#/account">My Account &amp; Orders</a>
           <a class="drawer-link ${currentPath === "/enquiries" ? "is-active" : ""}" href="#/enquiries">My Enquiries</a>
         ` : ""}
@@ -157,7 +169,7 @@ export function renderNavbar(currentPath = "") {
           isAuth
             ? `
           <div class="drawer-user-info">
-            <span class="account-avatar">${adminUser ? "🛡️" : safeUserInitial}</span>
+            <span class="account-avatar" id="drawer-user-avatar">${avatarInner}</span>
             <div>
               <strong>${safeDisplayName}</strong>
               <small>${adminUser ? "Authorized Administrator" : safeUserEmail}</small>
@@ -223,5 +235,42 @@ export function initNavbarEvents() {
   document.getElementById("drawer-logout-trigger")?.addEventListener("click", () => {
     closeDrawer();
     logout();
+  });
+
+  // Live Shopping Bag badge sync (updates immediately on Add to Bag, qty update, remove, clear, or login)
+  function syncBagCount() {
+    const count = getCartCount();
+    const navBadge = document.getElementById("navbar-bag-count");
+    if (navBadge) {
+      navBadge.textContent = String(count);
+    }
+    const drawerBadge = document.getElementById("drawer-bag-count");
+    if (drawerBadge) {
+      drawerBadge.textContent = String(count);
+    }
+    const bagBtn = document.querySelector(".nav-bag-btn");
+    if (bagBtn) {
+      bagBtn.setAttribute("aria-label", `Shopping Bag, ${count} items`);
+    }
+  }
+
+  unsubscribeNavbarCart?.();
+  unsubscribeNavbarCart = subscribeCart(() => {
+    syncBagCount();
+  });
+  syncBagCount();
+
+  // Live Navbar Avatar sync when profile picture is uploaded or removed
+  unsubscribeNavbarAuth?.();
+  unsubscribeNavbarAuth = subscribeAuth((updatedUser) => {
+    if (!updatedUser) return;
+    const isAdminUser = updatedUser.role === "ADMIN";
+    const nameStr = updatedUser.fullName || updatedUser.name || "Member";
+    const initial = escapeHtml(nameStr.charAt(0).toUpperCase() || "U");
+    const html = renderAvatarInner(updatedUser, isAdminUser, initial);
+    const navAvatar = document.getElementById("navbar-user-avatar");
+    if (navAvatar) navAvatar.innerHTML = html;
+    const drawerAvatar = document.getElementById("drawer-user-avatar");
+    if (drawerAvatar) drawerAvatar.innerHTML = html;
   });
 }

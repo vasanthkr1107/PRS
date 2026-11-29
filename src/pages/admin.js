@@ -22,14 +22,38 @@ import {
 } from "../services/admin.js";
 import { getAllOrders, updateOrderStatus } from "../services/orders.js";
 import { getAllEnquiries, adminReply } from "../services/enquiries.js";
-import { getCurrentUser, changePassword, logout } from "../services/auth.js";
+import { getCurrentUser, changePassword, logout, uploadProfilePicture, removeProfilePicture } from "../services/auth.js";
 import { showToast } from "../components/toast.js";
 import { PRODUCTS, CATEGORIES, formatPrice } from "../data/products.js";
 import { apiGet, getAuthToken, resolveApiUrl } from "../services/api.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
+const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+function validateAdminAvatarFile(file) {
+  if (!file) return "Please select an image file.";
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (!["jpg", "jpeg", "png", "webp"].includes(ext) || (file.type && !ALLOWED_AVATAR_TYPES.has(file.type.toLowerCase()))) {
+    return "Please select a JPG, PNG, or WEBP image from your computer.";
+  }
+  if (file.size > MAX_AVATAR_BYTES) {
+    return "Profile picture must be 5 MB or smaller.";
+  }
+  return null;
+}
+
+function renderAdminAvatarInner(user) {
+  if (user?.profileImage) {
+    const safeName = escapeHtml(user.fullName || "Administrator");
+    return `<img class="avatar-photo-img" src="${escapeHtml(user.profileImage)}" alt="${safeName}" />`;
+  }
+  return escapeHtml((user?.fullName || "V").charAt(0).toUpperCase());
+}
+
 export function renderAdminPage(currentSubtab = "dashboard") {
   const user = getCurrentUser();
+  const avatarInner = renderAdminAvatarInner(user);
 
   return `
     <div class="page-admin" id="admin-top">
@@ -45,10 +69,12 @@ export function renderAdminPage(currentSubtab = "dashboard") {
           </div>
 
           <div class="admin-sidebar-user">
-            <span class="admin-avatar">V</span>
-            <div>
+            <span class="admin-avatar" id="admin-sidebar-avatar">${avatarInner}</span>
+            <div class="admin-sidebar-user-meta">
               <strong>${escapeHtml(user ? user.fullName : "Vasanthakumar")}</strong>
               <small>Administrator</small>
+              <input type="file" id="admin-sidebar-avatar-input" class="is-hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+              <button type="button" class="admin-avatar-quick-btn" id="admin-sidebar-photo-btn">Change Photo</button>
             </div>
           </div>
 
@@ -119,9 +145,44 @@ export function renderAdminPage(currentSubtab = "dashboard") {
   `;
 }
 
-export async function initAdminEvents(currentSubtab = "dashboard") {
+export async function initAdminEvents(currentSubtab = "dashboard", refreshFn = null) {
   document.getElementById("admin-logout-btn")?.addEventListener("click", () => {
     logout();
+  });
+
+  // Quick profile photo upload from Admin Sidebar
+  const sidebarPhotoBtn = document.getElementById("admin-sidebar-photo-btn");
+  const sidebarPhotoInput = document.getElementById("admin-sidebar-avatar-input");
+  sidebarPhotoBtn?.addEventListener("click", () => sidebarPhotoInput?.click());
+  sidebarPhotoInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateAdminAvatarFile(file);
+    if (validationErr) {
+      showToast(validationErr, "error");
+      sidebarPhotoInput.value = "";
+      return;
+    }
+    if (sidebarPhotoBtn) {
+      sidebarPhotoBtn.disabled = true;
+      sidebarPhotoBtn.textContent = "Uploading…";
+    }
+    const res = await uploadProfilePicture(file);
+    if (res.success) {
+      showToast("Administrator profile picture updated!", "success");
+      const sidebarAvatar = document.getElementById("admin-sidebar-avatar");
+      if (sidebarAvatar) sidebarAvatar.innerHTML = renderAdminAvatarInner(res.user);
+      if (currentSubtab === "settings") {
+        loadAdminSettings(document.getElementById("admin-subtab-container"), refreshFn);
+      }
+    } else {
+      showToast(res.error || "Failed to upload profile picture", "error");
+    }
+    if (sidebarPhotoBtn) {
+      sidebarPhotoBtn.disabled = false;
+      sidebarPhotoBtn.textContent = "Change Photo";
+    }
+    sidebarPhotoInput.value = "";
   });
 
   // Modal Backdrop Click & Escape Key Listeners
@@ -154,7 +215,7 @@ export async function initAdminEvents(currentSubtab = "dashboard") {
     } else if (currentSubtab === "qa") {
       await loadQaDashboard(stageEl);
     } else if (currentSubtab === "settings") {
-      loadAdminSettings(stageEl);
+      loadAdminSettings(stageEl, refreshFn);
     }
   } catch (err) {
     console.error("Admin render error:", err);
@@ -2063,8 +2124,10 @@ async function loadNotificationsLog(container, page = 0) {
 // -----------------------------------------------------------------------------
 // 8. ADMIN SETTINGS SUBTAB
 // -----------------------------------------------------------------------------
-function loadAdminSettings(container) {
+function loadAdminSettings(container, refreshFn = null) {
+  if (!container) return;
   const admin = getCurrentUser();
+  const avatarInner = renderAdminAvatarInner(admin);
 
   container.innerHTML = `
     <div class="admin-subtab-page">
@@ -2075,13 +2138,34 @@ function loadAdminSettings(container) {
         </div>
       </div>
 
+      <div class="admin-panel" style="margin-bottom: 24px;">
+        <h3>Administrator Profile Picture</h3>
+        <div class="profile-avatar-uploader">
+          <div class="profile-avatar-preview" id="admin-avatar-preview">${avatarInner}</div>
+          <div class="profile-avatar-details">
+            <p class="profile-avatar-hint">Upload a profile photo from your computer (JPG, PNG, or WEBP · max 5 MB). Shown in the admin sidebar and navigation bar.</p>
+            <div class="profile-avatar-actions">
+              <input type="file" id="admin-avatar-input" class="is-hidden" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+              <button class="button button--primary button--sm" id="btn-upload-admin-avatar" type="button">
+                Upload Photo from Computer
+              </button>
+              ${admin?.profileImage ? `
+                <button class="button button--secondary button--sm" id="btn-remove-admin-avatar" type="button">
+                  Remove Photo
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="admin-grid-2-col">
         <div class="admin-panel">
           <h3>Single Authorized Administrator Information</h3>
           <div class="admin-info-fields">
-            <p><strong>Name:</strong> Vasanthakumar</p>
-            <p><strong>Registered Email:</strong> svasanthakumars183@gmail.com</p>
-            <p><strong>Registered Mobile Phone:</strong> 9003728704</p>
+            <p><strong>Name:</strong> ${escapeHtml(admin?.fullName || "Vasanthakumar")}</p>
+            <p><strong>Registered Email:</strong> ${escapeHtml(admin?.email || "svasanthakumars183@gmail.com")}</p>
+            <p><strong>Registered Mobile Phone:</strong> ${escapeHtml(admin?.phone || "9003728704")}</p>
             <p><strong>Role:</strong> ADMIN (Enforced by MySQL single-admin constraint)</p>
             <p><strong>Location:</strong> Pugazh Tex, Chinthamaniyur, Salem</p>
           </div>
@@ -2108,6 +2192,54 @@ function loadAdminSettings(container) {
       </div>
     </div>
   `;
+
+  const adminAvatarInput = document.getElementById("admin-avatar-input");
+  const uploadAdminAvatarBtn = document.getElementById("btn-upload-admin-avatar");
+  const removeAdminAvatarBtn = document.getElementById("btn-remove-admin-avatar");
+
+  uploadAdminAvatarBtn?.addEventListener("click", () => adminAvatarInput?.click());
+  adminAvatarInput?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = validateAdminAvatarFile(file);
+    if (validationErr) {
+      showToast(validationErr, "error");
+      adminAvatarInput.value = "";
+      return;
+    }
+    if (uploadAdminAvatarBtn) {
+      uploadAdminAvatarBtn.disabled = true;
+      uploadAdminAvatarBtn.textContent = "Uploading…";
+    }
+    const res = await uploadProfilePicture(file);
+    if (res.success) {
+      showToast("Administrator profile picture uploaded!", "success");
+      const sidebarAvatar = document.getElementById("admin-sidebar-avatar");
+      if (sidebarAvatar) sidebarAvatar.innerHTML = renderAdminAvatarInner(res.user);
+      loadAdminSettings(container, refreshFn);
+    } else {
+      showToast(res.error || "Failed to upload profile picture", "error");
+      if (uploadAdminAvatarBtn) {
+        uploadAdminAvatarBtn.disabled = false;
+        uploadAdminAvatarBtn.textContent = "Upload Photo from Computer";
+      }
+    }
+    adminAvatarInput.value = "";
+  });
+
+  removeAdminAvatarBtn?.addEventListener("click", async () => {
+    removeAdminAvatarBtn.disabled = true;
+    const res = await removeProfilePicture();
+    if (res.success) {
+      showToast("Administrator profile picture removed.", "info");
+      const sidebarAvatar = document.getElementById("admin-sidebar-avatar");
+      if (sidebarAvatar) sidebarAvatar.innerHTML = renderAdminAvatarInner(res.user);
+      loadAdminSettings(container, refreshFn);
+    } else {
+      showToast(res.error || "Failed to remove profile picture", "error");
+      removeAdminAvatarBtn.disabled = false;
+    }
+  });
 
   document.getElementById("form-admin-change-pw")?.addEventListener("submit", async (e) => {
     e.preventDefault();

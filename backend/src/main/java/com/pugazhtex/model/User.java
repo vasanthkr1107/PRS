@@ -32,6 +32,9 @@ public class User {
     @Column(name = "account_status", nullable = false, length = 30)
     private String accountStatus = "ACTIVE";
 
+    @Column(name = "profile_image", length = 255)
+    private String profileImage;
+
     @Column(name = "token_version", nullable = false)
     private Integer tokenVersion = 0;
 
@@ -75,6 +78,9 @@ public class User {
 
     public String getAccountStatus() { return accountStatus; }
     public void setAccountStatus(String accountStatus) { this.accountStatus = accountStatus; }
+
+    public String getProfileImage() { return profileImage; }
+    public void setProfileImage(String profileImage) { this.profileImage = profileImage; }
 
     public Integer getTokenVersion() { return tokenVersion != null ? tokenVersion : 0; }
     public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion != null ? tokenVersion : 0; }

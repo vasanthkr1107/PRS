@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -162,5 +163,62 @@ public class FileUploadTests extends BaseQaTest {
         mockMvc.perform(get(url))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void testProfilePictureUploadAndRemovalForMemberAndAdmin() throws Exception {
+        MockMultipartFile validAvatar = new MockMultipartFile("file", "avatar.png", "image/png", createImageBytes("png"));
+
+        // Anonymous upload blocked (401)
+        mockMvc.perform(multipart("/api/auth/me/avatar").file(validAvatar))
+                .andExpect(status().isUnauthorized());
+
+        // Member can upload, fetch via /api/auth/me, serve via /uploads/avatars/..., and remove
+        TestMemberSession member = registerFreshMember("avatar01");
+        MvcResult memberUp = mockMvc.perform(multipart("/api/auth/me/avatar")
+                        .file(validAvatar)
+                        .header("Authorization", "Bearer " + member.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImage").value(org.hamcrest.Matchers.startsWith("/uploads/avatars/")))
+                .andReturn();
+        String memberAvatarUrl = objectMapper.readTree(memberUp.getResponse().getContentAsString()).get("profileImage").asText();
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + member.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImage").value(memberAvatarUrl));
+
+        mockMvc.perform(get(memberAvatarUrl))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        // Spoofed file rejected (400)
+        MockMultipartFile spoofed = new MockMultipartFile("file", "bad.png", "image/png", "not-an-image".getBytes());
+        mockMvc.perform(multipart("/api/auth/me/avatar")
+                        .file(spoofed)
+                        .header("Authorization", "Bearer " + member.token()))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/auth/me/avatar").header("Authorization", "Bearer " + member.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImage").doesNotExist());
+
+        // Admin can also upload & remove their own profile picture
+        String adminToken = loginAsAdmin();
+        MockMultipartFile adminAvatar = new MockMultipartFile("file", "admin.jpg", "image/jpeg", createImageBytes("jpeg"));
+        MvcResult adminUp = mockMvc.perform(multipart("/api/auth/me/avatar")
+                        .file(adminAvatar)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImage").value(org.hamcrest.Matchers.startsWith("/uploads/avatars/")))
+                .andReturn();
+        String adminAvatarUrl = objectMapper.readTree(adminUp.getResponse().getContentAsString()).get("profileImage").asText();
+
+        mockMvc.perform(get(adminAvatarUrl))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        mockMvc.perform(delete("/api/auth/me/avatar").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImage").doesNotExist());
     }
 }
