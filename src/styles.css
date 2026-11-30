@@ -528,21 +528,61 @@ p {
   place-items: center;
 }
 
-.nav-auth-btn {
-  padding: 8px 16px;
-  border: 1px solid var(--gold);
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--gold-light);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  transition: background-color var(--trans-fast), color var(--trans-fast);
+.nav-guest-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
-.nav-auth-btn:hover {
-  background-color: var(--gold);
+.nav-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  border: 1.5px solid var(--gold);
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--gold-light);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--trans-fast), color var(--trans-fast), transform var(--trans-fast), box-shadow var(--trans-fast);
+}
+
+.nav-auth-btn:hover,
+.nav-auth-btn.is-active {
+  background-color: rgba(212, 175, 55, 0.22);
+  color: var(--white);
+  transform: translateY(-1px);
+}
+
+.nav-signup-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  border: 1.5px solid var(--gold);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, var(--gold), var(--gold-light));
   color: var(--burgundy-dark);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transition: background-color var(--trans-fast), color var(--trans-fast), transform var(--trans-fast), box-shadow var(--trans-fast);
+}
+
+.nav-signup-pill:hover,
+.nav-signup-pill.is-active {
+  background: var(--gold-light);
+  color: var(--burgundy-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35);
 }
 
 .nav-auth-cluster {

@@ -36,6 +36,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final UserSessionCache userSessionCache;
+    private final EmailService emailService;
 
     public AuthService(
             UserRepository userRepository,
@@ -43,13 +44,15 @@ public class AuthService {
             PasswordResetTokenRepository resetTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtUtils jwtUtils,
-            UserSessionCache userSessionCache) {
+            UserSessionCache userSessionCache,
+            EmailService emailService) {
         this.userRepository = userRepository;
         this.cartRepository = cartRepository;
         this.resetTokenRepository = resetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.userSessionCache = userSessionCache;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -148,7 +151,8 @@ public class AuthService {
                     LocalDateTime.now().plusMinutes(RESET_TOKEN_EXPIRY_MINUTES)
             );
             resetTokenRepository.save(resetToken);
-            // Raw token is only for out-of-band delivery (email/reset link) and is never persisted in DB or logged.
+            // Send raw single-use reset link out-of-band via SMTP (never persisted in DB or logged)
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
         });
 
         // Always return generic confirmation to prevent email enumeration

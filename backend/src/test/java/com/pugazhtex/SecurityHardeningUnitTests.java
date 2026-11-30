@@ -9,10 +9,16 @@ import com.pugazhtex.dto.NotificationDto;
 import com.pugazhtex.model.Notification;
 import com.pugazhtex.model.User;
 import com.pugazhtex.service.AdminBootstrapService;
+import com.pugazhtex.service.EmailService;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.javamail.JavaMailSender;
 
 import java.io.InputStream;
 import java.util.Arrays;
@@ -119,5 +125,37 @@ class SecurityHardeningUnitTests {
         }
         String devLocations = devProps.getProperty("spring.flyway.locations", "");
         assertFalse(devLocations.contains("prod-cleanup"), "Default/dev properties must not run prod-cleanup");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void emailServiceSendsResetEmailWhenConfiguredAndSkipsGracefullyWhenUnconfigured() {
+        ObjectProvider<JavaMailSender> emptyProvider = Mockito.mock(ObjectProvider.class);
+        EmailService unconfigured = new EmailService(emptyProvider, "", "", "", "", "", "https://pugazhtex.up.railway.app");
+        assertFalse(unconfigured.isSmtpConfigured());
+        assertFalse(unconfigured.sendPasswordResetEmail("user@example.com", "User", "tok123"));
+        assertEquals(
+                "https://pugazhtex.up.railway.app/#/reset-password?token=tok123",
+                unconfigured.buildPasswordResetLink("tok123")
+        );
+
+        JavaMailSender mockSender = Mockito.mock(JavaMailSender.class);
+        MimeMessage mime = new MimeMessage(Session.getInstance(new Properties()));
+        Mockito.when(mockSender.createMimeMessage()).thenReturn(mime);
+        ObjectProvider<JavaMailSender> configuredProvider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(configuredProvider.getIfAvailable()).thenReturn(mockSender);
+
+        EmailService configured = new EmailService(
+                configuredProvider,
+                "smtp.gmail.com",
+                "boutique@gmail.com",
+                "app-pass-16-chars",
+                "boutique@gmail.com",
+                "https://pugazhtex.com/",
+                "https://pugazhtex.com"
+        );
+        assertTrue(configured.isSmtpConfigured());
+        assertTrue(configured.sendPasswordResetEmail("member@example.com", "Priya", "raw-token-xyz"));
+        Mockito.verify(mockSender, Mockito.times(1)).send(mime);
     }
 }

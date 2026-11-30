@@ -11,12 +11,13 @@ const PHONE_DISPLAY = "094431 18717";
 
 function normalizeDetailProduct(p) {
   if (!p) return null;
-  const galleryList =
+  const rawGallery =
     Array.isArray(p.gallery) && p.gallery.length > 0
       ? p.gallery
       : p.image
       ? [p.image]
       : [];
+  const galleryList = [...new Set(rawGallery.filter((url) => typeof url === "string" && url.trim().length > 0))];
   return {
     ...p,
     category: p.categoryId || p.category || "silk",

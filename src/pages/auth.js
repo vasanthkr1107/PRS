@@ -569,6 +569,142 @@ export function initForgotPasswordEvents() {
   });
 }
 
+export function renderResetPasswordPage(token = "") {
+  const hasToken = !!(token && token.trim());
+  return `
+    <div class="page-auth" id="top">
+      <div class="auth-card-wrapper">
+        <div class="auth-card">
+          <div class="auth-header">
+            <span class="auth-spark">✳</span>
+            <span class="auth-badge">SET NEW PASSWORD</span>
+            <h1 class="auth-title">Create New Password</h1>
+            <p class="auth-subtitle">Choose a strong new password for your Pugazh Tex account (minimum 8 characters with at least one letter and one number).</p>
+          </div>
+
+          ${
+            !hasToken
+              ? `
+            <div class="form-alert-msg" style="margin-bottom:20px;">
+              This password reset link is missing or invalid. Please request a fresh reset link.
+            </div>
+            <a class="button button--primary button--block" href="#/forgot-password">Request New Reset Link</a>
+          `
+              : `
+            <form class="auth-form" id="reset-password-form" novalidate>
+              <div class="form-group">
+                <label class="form-label" for="reset-new-password">New Password *</label>
+                <div class="password-input-wrap">
+                  <input
+                    class="form-input"
+                    id="reset-new-password"
+                    name="newPassword"
+                    type="password"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Min 8 chars, include a letter & number"
+                  />
+                  <button class="password-toggle-btn" id="pw-toggle-reset-new" type="button" aria-label="Toggle password visibility">
+                    👁
+                  </button>
+                </div>
+                <span class="field-error" id="err-reset-new"></span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="reset-confirm-password">Confirm New Password *</label>
+                <div class="password-input-wrap">
+                  <input
+                    class="form-input"
+                    id="reset-confirm-password"
+                    name="confirmPassword"
+                    type="password"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Re-enter new password"
+                  />
+                  <button class="password-toggle-btn" id="pw-toggle-reset-confirm" type="button" aria-label="Toggle password visibility">
+                    👁
+                  </button>
+                </div>
+                <span class="field-error" id="err-reset-confirm"></span>
+              </div>
+
+              <div class="form-alert-msg is-hidden" id="reset-form-alert"></div>
+
+              <button class="button button--primary button--block auth-submit-btn" id="reset-submit-btn" type="submit">
+                <span>Update Password</span>
+                <span aria-hidden="true">✓</span>
+              </button>
+            </form>
+          `
+          }
+
+          <div class="auth-footer-prompt">
+            <p><a href="#/login">Return to Sign In</a></p>
+            <p><a class="return-home-link" href="#/">← Return to Public Homepage</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export function initResetPasswordEvents(token = "") {
+  if (!token || !token.trim()) return;
+
+  setupPasswordToggle("reset-new-password", "pw-toggle-reset-new");
+  setupPasswordToggle("reset-confirm-password", "pw-toggle-reset-confirm");
+
+  const form = document.getElementById("reset-password-form");
+  const alertBox = document.getElementById("reset-form-alert");
+  const submitBtn = document.getElementById("reset-submit-btn");
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearErrors();
+
+    const newPassword = document.getElementById("reset-new-password")?.value || "";
+    const confirmPassword = document.getElementById("reset-confirm-password")?.value || "";
+
+    let hasErr = false;
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      showFieldError("err-reset-new", "Password must be at least 8 characters and contain both a letter and a number.");
+      hasErr = true;
+    }
+    if (newPassword !== confirmPassword) {
+      showFieldError("err-reset-confirm", "Passwords do not match.");
+      hasErr = true;
+    }
+    if (hasErr) return;
+
+    setLoading(submitBtn, true);
+    if (alertBox) alertBox.classList.add("is-hidden");
+
+    const result = await resetPassword(token.trim(), newPassword, confirmPassword);
+    setLoading(submitBtn, false);
+
+    if (result.success) {
+      showToast("Password reset successfully! Please sign in with your new password.", "success");
+      if (alertBox) {
+        alertBox.textContent = result.message || "Password updated! Redirecting to sign in…";
+        alertBox.className = "form-alert-msg form-alert-msg--success";
+        alertBox.classList.remove("is-hidden");
+      }
+      setTimeout(() => {
+        window.location.hash = "#/login";
+      }, 1500);
+    } else {
+      if (alertBox) {
+        alertBox.textContent = result.error || "Reset link is invalid or has expired. Please request a new one.";
+        alertBox.className = "form-alert-msg";
+        alertBox.classList.remove("is-hidden");
+      }
+      showToast(result.error || "Password reset failed", "error");
+    }
+  });
+}
+
 function setupPasswordToggle(inputId, toggleBtnId) {
   const input = document.getElementById(inputId);
   const btn = document.getElementById(toggleBtnId);

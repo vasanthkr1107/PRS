@@ -9,7 +9,7 @@ import { renderCollectionsPage, initCollectionsEvents } from "./pages/collection
 import { renderProductDetailPage, initProductDetailEvents } from "./pages/productDetail.js";
 import { renderCartPage, initCartEvents } from "./pages/cart.js";
 import { renderCheckoutPage, initCheckoutEvents } from "./pages/checkout.js";
-import { renderLoginPage, initLoginEvents, renderSignupPage, initSignupEvents, renderForgotPasswordPage, initForgotPasswordEvents } from "./pages/auth.js";
+import { renderLoginPage, initLoginEvents, renderSignupPage, initSignupEvents, renderForgotPasswordPage, initForgotPasswordEvents, renderResetPasswordPage, initResetPasswordEvents } from "./pages/auth.js";
 import { renderAccountPage, initAccountEvents } from "./pages/account.js";
 import { renderAboutPage, renderStoryPage, renderReviewsPage, initReviewsEvents, renderContactPage } from "./pages/info.js";
 import { renderAdminPage, initAdminEvents } from "./pages/admin.js";
@@ -169,6 +169,10 @@ export class AppRouter {
     } else if (pathname === "/forgot-password") {
       mainContentHtml = renderForgotPasswordPage();
       afterRenderHook = () => initForgotPasswordEvents();
+    } else if (pathname === "/reset-password") {
+      const token = params.token || "";
+      mainContentHtml = renderResetPasswordPage(token);
+      afterRenderHook = () => initResetPasswordEvents(token);
     } else if (pathname === "/account") {
       const tab = params.tab || "overview";
       mainContentHtml = renderAccountPage(tab);

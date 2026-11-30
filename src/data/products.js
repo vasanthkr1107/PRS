@@ -16,9 +16,7 @@ export const PRODUCTS = [
     tag: "SHOWROOM EXCLUSIVE",
     image: "/images/pugazh-royal-blue-copper-zari.jpg",
     gallery: [
-      "/images/pugazh-royal-blue-copper-zari.jpg",
-      "/images/pugazh-emerald-mango-zari.jpg",
-      "/images/pugazh-olive-crimson-brocade.jpg"
+      "/images/pugazh-royal-blue-copper-zari.jpg"
     ],
     description: "An authentic Pugazh Tex showroom exclusive. Pure Kanchipuram silk drenched in electric royal blue, woven with elaborate copper-rose gold zari paisleys, diamond brocade pallu, and accompanied by folded contrast blouse combinations.",
     fabric: "100% Pure Mulberry Silk (Silk Mark Certified)",
@@ -41,9 +39,7 @@ export const PRODUCTS = [
     tag: "HERITAGE MASTERPIECE",
     image: "/images/pugazh-emerald-mango-zari.jpg",
     gallery: [
-      "/images/pugazh-emerald-mango-zari.jpg",
-      "/images/pugazh-royal-blue-copper-zari.jpg",
-      "/images/pugazh-olive-crimson-brocade.jpg"
+      "/images/pugazh-emerald-mango-zari.jpg"
     ],
     description: "Deep forest emerald green pure silk featuring iconic gold tested mango (Manga) and Annapakshi zari buttas with an opulent temple pallu and ornate scalloped gold border.",
     fabric: "Pure Kanchipuram Mulberry Silk (Silk Mark Certified)",
@@ -66,9 +62,7 @@ export const PRODUCTS = [
     tag: "BRIDAL SIGNATURE",
     image: "/images/pugazh-olive-crimson-brocade.jpg",
     gallery: [
-      "/images/pugazh-olive-crimson-brocade.jpg",
-      "/images/pugazh-emerald-mango-zari.jpg",
-      "/images/pugazh-royal-blue-copper-zari.jpg"
+      "/images/pugazh-olive-crimson-brocade.jpg"
     ],
     description: "Quintessential bridal grandeur from Pugazh Tex. Dual-tone olive gold body paired with an auspicious crimson red heavy bridal zari brocade pallu, complete with matching contrast color swatches.",
     fabric: "Authentic 3-Ply Pure Kanchipuram Bridal Silk (Silk Mark Certified)",
@@ -91,9 +85,7 @@ export const PRODUCTS = [
     tag: "BESTSELLER",
     image: "/images/pure-silk-crimson.jpg",
     gallery: [
-      "/images/pure-silk-crimson.jpg",
-      "/images/wedding-muhurtham.jpg",
-      "/images/pure-silk-violet.jpg"
+      "/images/pure-silk-crimson.jpg"
     ],
     description: "An heirloom masterpiece woven from pure mulberry silk, drenched in auspicious crimson red with magnificent temple zari borders and heavy peacock brocade pallu.",
     fabric: "100% Pure Mulberry Silk (Silk Mark Certified)",
@@ -116,9 +108,7 @@ export const PRODUCTS = [
     tag: "HEIRLOOM",
     image: "/images/pure-silk-violet.jpg",
     gallery: [
-      "/images/pure-silk-violet.jpg",
-      "/images/pure-silk-crimson.jpg",
-      "/images/pure-silk-emerald.jpg"
+      "/images/pure-silk-violet.jpg"
     ],
     description: "Rich royal violet pure silk featuring iconic peacock eye (Mayilkan) weave in pure antique gold zari across an ornate dual-tone body.",
     fabric: "Pure Kanchipuram Soft Silk (Silk Mark Certified)",
@@ -141,8 +131,7 @@ export const PRODUCTS = [
     tag: "HANDWOVEN",
     image: "/images/handloom-mustard.jpg",
     gallery: [
-      "/images/handloom-mustard.jpg",
-      "/images/collection-handloom.jpg"
+      "/images/handloom-mustard.jpg"
     ],
     description: "Feather-light handloom silk-cotton featuring shimmering honey-gold body with hand-set buttas and a lustrous zari tissue pallu.",
     fabric: "Fine Handloom Silk-Cotton Blend",
@@ -165,8 +154,7 @@ export const PRODUCTS = [
     tag: "CRAFT & HERITAGE",
     image: "/images/collection-handloom.jpg",
     gallery: [
-      "/images/collection-handloom.jpg",
-      "/images/handloom-mustard.jpg"
+      "/images/collection-handloom.jpg"
     ],
     description: "Authentic Chettinad heavy handloom cotton in rustic madder red with high-contrast temple border (Koorai gopuram) and geometric pallu.",
     fabric: "100% Pure Combed Handloom Cotton (80s count)",
@@ -189,8 +177,7 @@ export const PRODUCTS = [
     tag: "TRENDING NOW",
     image: "/images/collection-trending.webp",
     gallery: [
-      "/images/collection-trending.webp",
-      "/images/trending-pastel.jpg"
+      "/images/collection-trending.webp"
     ],
     description: "An ethereal contemporary party drape in peacock teal organza silk featuring scalloped floral gold zari embroidery along the borders.",
     fabric: "Fine Sheer Silk Organza",
@@ -213,8 +200,7 @@ export const PRODUCTS = [
     tag: "NEW ARRIVAL",
     image: "/images/trending-pastel.jpg",
     gallery: [
-      "/images/trending-pastel.jpg",
-      "/images/collection-trending.webp"
+      "/images/trending-pastel.jpg"
     ],
     description: "Subtle dual-tone shimmer woven with fine rose-tinted warp and champagne gold weft, creating a luminous glow under festive lighting.",
     fabric: "Metallic Tissue Soft Silk",
@@ -237,9 +223,7 @@ export const PRODUCTS = [
     tag: "BRIDAL ICON",
     image: "/images/wedding-muhurtham.jpg",
     gallery: [
-      "/images/wedding-muhurtham.jpg",
-      "/images/pure-silk-crimson.jpg",
-      "/images/wedding-magenta.jpg"
+      "/images/wedding-muhurtham.jpg"
     ],
     description: "The quintessential Tamil wedding saree. Woven with double-warp mulberry silk, solid gold zari korvai border with Rudraksha motifs, and a rich bridal pallu.",
     fabric: "Authentic 3-Ply Kanchipuram Bridal Silk (Silk Mark Certified)",
@@ -262,8 +246,7 @@ export const PRODUCTS = [
     tag: "GRAND WEDDING",
     image: "/images/wedding-magenta.jpg",
     gallery: [
-      "/images/wedding-magenta.jpg",
-      "/images/wedding-muhurtham.jpg"
+      "/images/wedding-magenta.jpg"
     ],
     description: "Draped in splendour, this reception brocade features an all-over floral jaal woven in shimmering gold zari over a warm golden-amber pure silk canvas.",
     fabric: "Pure Kanchipuram Brocade Silk",
@@ -286,8 +269,7 @@ export const PRODUCTS = [
     tag: "CLASSIC KORVAI",
     image: "/images/wedding-magenta.jpg",
     gallery: [
-      "/images/wedding-magenta.jpg",
-      "/images/pure-silk-crimson.jpg"
+      "/images/wedding-magenta.jpg"
     ],
     description: "A celebrated South Indian classic: vibrant Rani pink body with a rich bottle emerald green contrast korvai border and elaborate peacock-elephant zari motifs.",
     fabric: "Pure Handwoven Kanchipuram Silk",

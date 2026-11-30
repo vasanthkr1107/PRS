@@ -71,6 +71,7 @@ public class DatabaseIntegrityTests extends BaseQaTest {
         Flyway prodFlyway = Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration", "classpath:db/prod-cleanup")
+                .outOfOrder(true)
                 .load();
         assertThat(prodFlyway.info().pending()).extracting(m -> m.getVersion().getVersion()).contains("8");
 
