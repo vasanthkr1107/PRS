@@ -1,5 +1,6 @@
 import { isAuthenticated, isAdmin, getCurrentUser } from "./services/auth.js";
 import { showToast } from "./components/toast.js";
+import { updateSareeAmbienceForRoute } from "./services/sareeAmbience.js";
 
 import { renderNavbar, initNavbarEvents } from "./components/navbar.js";
 import { renderFooter } from "./components/footer.js";
@@ -236,5 +237,8 @@ export class AppRouter {
 
     // Smooth scroll to top on page transition
     window.scrollTo({ top: 0, behavior: "instant" });
+
+    // Trigger page-to-page & scroll-based saree fabric transitions
+    updateSareeAmbienceForRoute(pathname);
   }
 }

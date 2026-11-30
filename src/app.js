@@ -1,7 +1,9 @@
 import { refreshCurrentUser } from "./services/auth.js";
 import { AppRouter } from "./router.js";
+import { initSareeAmbience } from "./services/sareeAmbience.js";
 
 async function initApp() {
+  initSareeAmbience();
   try {
     await refreshCurrentUser();
   } catch (err) {

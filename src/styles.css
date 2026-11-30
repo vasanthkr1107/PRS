@@ -6492,3 +6492,241 @@ p {
   border-radius: var(--radius-md);
   color: var(--brown);
 }
+
+/* ==========================================================================
+   24. DYNAMIC SAREE FABRIC BACKGROUND ANIMATIONS
+   ========================================================================== */
+
+.saree-ambience {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  --saree-scroll-y: 0px;
+  --saree-edge-width: 58px;
+  --saree-active-primary: #5A0D18;
+  --saree-active-zari: #D4AF37;
+}
+
+.saree-ambience--subtle {
+  --saree-edge-width: 16px;
+}
+
+/* Real photographic Kanchipuram silk saree borders — vibrant normal color, strictly on the left & right sides */
+.saree-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--saree-edge-width);
+  overflow: hidden;
+  opacity: 1;
+  transition: width 0.35s ease, border-color 0.7s ease;
+}
+
+.saree-edge--left {
+  left: 0;
+  border-right: 2px solid var(--saree-active-zari);
+  box-shadow: 3px 0 14px rgba(43, 27, 23, 0.28);
+}
+
+.saree-edge--right {
+  right: 0;
+  transform: scaleX(-1);
+  border-right: 2px solid var(--saree-active-zari);
+  box-shadow: 3px 0 14px rgba(43, 27, 23, 0.28);
+}
+
+/* Dual-buffer full-color silk image layers for flicker-free contrast cross-fades */
+.saree-layer {
+  position: absolute;
+  top: -280px;
+  left: 0;
+  right: 0;
+  bottom: -280px;
+  background-color: var(--saree-primary, #5A0D18);
+  background-image: var(--saree-border-img);
+  background-repeat: repeat-y;
+  background-size: 100% auto;
+  background-position: center top;
+  opacity: 0;
+  transform: translate3d(0, calc(var(--saree-scroll-y, 0px) + 14px), 0);
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.saree-layer.is-visible {
+  opacity: 1;
+  transform: translate3d(0, var(--saree-scroll-y, 0px), 0);
+}
+
+/* Delicate travelling gold zari light sheen along the draped side border */
+.saree-zari-glint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 245, 212, 0) 38%,
+    rgba(255, 245, 212, 0.28) 50%,
+    rgba(255, 245, 212, 0) 62%,
+    transparent 100%
+  );
+  background-size: 100% 240%;
+  animation: sareeZariShimmer 12s ease-in-out infinite;
+  mix-blend-mode: soft-light;
+}
+
+@keyframes sareeZariShimmer {
+  0% {
+    background-position: 0% 0%;
+  }
+  50% {
+    background-position: 0% 100%;
+  }
+  100% {
+    background-position: 0% 0%;
+  }
+}
+
+/* Keep center background completely clean — saree design stays strictly on the sides */
+.saree-corner-sheen {
+  display: none;
+}
+
+/* Woven korvai zari top accent ribbon separating scrolled sections */
+.saree-themed-section {
+  position: relative;
+}
+
+.saree-themed-section::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--section-saree-primary, #5B1723) 0px,
+    var(--section-saree-primary, #5B1723) 14px,
+    var(--section-saree-zari, #D4AF37) 14px,
+    var(--section-saree-zari, #D4AF37) 18px,
+    var(--section-saree-accent, #3D0E17) 18px,
+    var(--section-saree-accent, #3D0E17) 26px,
+    var(--section-saree-zari, #D4AF37) 26px,
+    var(--section-saree-zari, #D4AF37) 29px
+  );
+  opacity: 0.92;
+  transition: opacity 0.6s ease;
+}
+
+/* Subtle fabric-unfold scroll reveal on sections */
+.saree-reveal-ready {
+  opacity: 0.94;
+  transform: translate3d(0, 12px, 0);
+  transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.saree-reveal-ready.is-saree-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Page-to-page silk pallu sweep transition */
+.saree-route-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+  background:
+    linear-gradient(
+      112deg,
+      transparent 0%,
+      var(--veil-primary, #5B1723) 34%,
+      var(--veil-zari, #D4AF37) 49%,
+      var(--veil-primary, #5B1723) 53%,
+      transparent 84%
+    );
+  will-change: transform, opacity;
+}
+
+.saree-route-veil.is-sweeping {
+  animation: sareePalluSweep 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sareePalluSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-55%, 0, 0);
+  }
+  32% {
+    opacity: 0.24;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(55%, 0, 0);
+  }
+}
+
+/* Responsive side-border widths so full-color silk borders fit cleanly on edges without covering content */
+@media (max-width: 1380px) {
+  .saree-ambience {
+    --saree-edge-width: 44px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .saree-ambience {
+    --saree-edge-width: 26px;
+  }
+}
+
+/* Mobile optimization: crisp thin full-color silk zari edge trim on left & right sides */
+@media (max-width: 768px) {
+  .saree-ambience {
+    --saree-edge-width: 10px;
+  }
+
+  .saree-edge--left,
+  .saree-edge--right {
+    border-right-width: 1.5px;
+    box-shadow: 1px 0 6px rgba(43, 27, 23, 0.18);
+  }
+
+  .saree-themed-section::before {
+    height: 3px;
+    opacity: 0.92;
+  }
+}
+
+/* Strict accessibility: respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .saree-layer {
+    transition: opacity 0.2s ease !important;
+    transform: none !important;
+  }
+
+  .saree-zari-glint {
+    animation: none !important;
+    display: none;
+  }
+
+  .saree-reveal-ready {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .saree-route-veil,
+  .saree-route-veil.is-sweeping {
+    animation: none !important;
+    display: none !important;
+  }
+}
