@@ -1,4 +1,4 @@
-import { PRODUCTS, formatPrice } from "../data/products.js";
+import { PRODUCTS } from "../data/products.js";
 import { GOOGLE_REVIEWS, getReviewStats, getVisitorReviews } from "../services/reviews.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
@@ -434,7 +434,6 @@ function renderProductCard(p) {
           <a href="#/product/${encodeURIComponent(p.id)}">${safeName}</a>
         </h3>
         <div class="product-price-row">
-          <strong class="product-price">${formatPrice(p.price)}</strong>
           <span class="product-stock-pill">In Boutique</span>
         </div>
       </div>

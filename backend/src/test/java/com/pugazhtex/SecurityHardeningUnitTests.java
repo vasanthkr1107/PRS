@@ -8,11 +8,16 @@ import com.pugazhtex.controller.GlobalExceptionHandler;
 import com.pugazhtex.dto.NotificationDto;
 import com.pugazhtex.model.Notification;
 import com.pugazhtex.model.User;
+import com.pugazhtex.service.AdminBootstrapService;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import java.io.InputStream;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -88,5 +93,31 @@ class SecurityHardeningUnitTests {
         assertTrue(json.contains("Order Alert"));
         assertFalse(json.contains("errorMessage"));
         assertFalse(json.contains("Internal Twilio auth failure"));
+    }
+
+    @Test
+    void demoMemberSeederIsDisabledInProdAndProdFlywayIncludesCleanupLocation() throws Exception {
+        Profile profile = AdminBootstrapService.DemoMemberSeeder.class.getAnnotation(Profile.class);
+        assertNotNull(profile, "DemoMemberSeeder must be annotated with @Profile");
+        assertTrue(Arrays.asList(profile.value()).contains("!prod"), "DemoMemberSeeder must have @Profile(\"!prod\")");
+
+        Properties prodProps = new Properties();
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("application-prod.properties")) {
+            assertNotNull(is, "application-prod.properties must exist on classpath");
+            prodProps.load(is);
+        }
+        assertEquals(
+                "classpath:db/migration,classpath:db/prod-cleanup",
+                prodProps.getProperty("spring.flyway.locations"),
+                "Prod profile must include classpath:db/prod-cleanup in spring.flyway.locations"
+        );
+
+        Properties devProps = new Properties();
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream("application.properties")) {
+            assertNotNull(is, "application.properties must exist on classpath");
+            devProps.load(is);
+        }
+        String devLocations = devProps.getProperty("spring.flyway.locations", "");
+        assertFalse(devLocations.contains("prod-cleanup"), "Default/dev properties must not run prod-cleanup");
     }
 }
