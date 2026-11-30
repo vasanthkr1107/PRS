@@ -14,18 +14,14 @@ import {
   deleteProductImage,
   createAdminCategory,
   updateAdminCategory,
-  deleteAdminCategory,
-  getQaSummary,
-  getQaRuns,
-  getQaResults,
-  recordManualQaResult
+  deleteAdminCategory
 } from "../services/admin.js";
 import { getAllOrders, updateOrderStatus } from "../services/orders.js";
 import { getAllEnquiries, adminReply } from "../services/enquiries.js";
 import { getCurrentUser, changePassword, logout, uploadProfilePicture, removeProfilePicture } from "../services/auth.js";
 import { showToast } from "../components/toast.js";
 import { PRODUCTS, CATEGORIES, formatPrice } from "../data/products.js";
-import { apiGet, getAuthToken, resolveApiUrl } from "../services/api.js";
+import { apiGet } from "../services/api.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
@@ -106,10 +102,6 @@ export function renderAdminPage(currentSubtab = "dashboard") {
             <a class="admin-nav-item ${currentSubtab === "notifications" ? "is-active" : ""}" href="#/admin/notifications">
               <span class="nav-icon">📲</span>
               <span>Mobile Notifications</span>
-            </a>
-            <a class="admin-nav-item ${currentSubtab === "qa" ? "is-active" : ""}" href="#/admin/qa">
-              <span class="nav-icon">🧪</span>
-              <span>QA Audit Dashboard</span>
             </a>
             <a class="admin-nav-item ${currentSubtab === "settings" ? "is-active" : ""}" href="#/admin/settings">
               <span class="nav-icon">⚙️</span>
@@ -212,10 +204,10 @@ export async function initAdminEvents(currentSubtab = "dashboard", refreshFn = n
       await loadCustomersList(stageEl);
     } else if (currentSubtab === "notifications") {
       await loadNotificationsLog(stageEl);
-    } else if (currentSubtab === "qa") {
-      await loadQaDashboard(stageEl);
     } else if (currentSubtab === "settings") {
       loadAdminSettings(stageEl, refreshFn);
+    } else {
+      await loadDashboardOverview(stageEl);
     }
   } catch (err) {
     console.error("Admin render error:", err);
@@ -2258,342 +2250,6 @@ function loadAdminSettings(container, refreshFn = null) {
       e.target.reset();
     } else {
       showToast(res.error || "Password update failed", "error");
-    }
-  });
-}
-
-// -----------------------------------------------------------------------------
-// 9. QA AUDIT DASHBOARD SUBTAB (ADMIN ONLY — REAL TEST RUNNER DATA)
-// -----------------------------------------------------------------------------
-async function loadQaDashboard(container, selectedRunId = null) {
-  const [runs, summary, initialResults] = await Promise.all([
-    getQaRuns(),
-    getQaSummary(selectedRunId),
-    getQaResults({ runId: selectedRunId })
-  ]);
-
-  const s = summary || {
-    runId: null,
-    runReference: "NO-RUNS-YET",
-    suiteName: "No test runs recorded yet",
-    passCount: 0,
-    failCount: 0,
-    blockedCount: 0,
-    notTestedCount: 0,
-    totalCount: 0,
-    passPercentage: 0,
-    coveragePercentage: 0,
-    categoryBreakdown: {}
-  };
-
-  const categories = Object.keys(s.categoryBreakdown || {}).sort();
-
-  container.innerHTML = `
-    <div class="admin-subtab-page">
-      <div class="admin-page-header">
-        <div>
-          <span class="admin-eyebrow">QUALITY ASSURANCE &amp; SECURITY AUDIT</span>
-          <h1 class="admin-heading">End-to-End QA Dashboard</h1>
-          <p>Live results ingested strictly from isolated test-runner executions against <code>pugazhtex_test</code>. Zero fabricated metrics.</p>
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-          <select id="qa-run-selector" class="form-input" style="width:auto; min-width:210px;" aria-label="Select QA Run">
-            ${
-              runs.length === 0
-                ? `<option value="">No recorded runs</option>`
-                : runs
-                    .map(
-                      (r) =>
-                        `<option value="${r.runId}" ${String(r.runId) === String(s.runId) ? "selected" : ""}>${escapeHtml(r.runReference)} (${r.passCount}/${r.totalCount} PASS)</option>`
-                    )
-                    .join("")
-            }
-          </select>
-          <button class="button button--secondary" id="btn-qa-export-csv" type="button">⬇ Export CSV</button>
-        </div>
-      </div>
-
-      <div class="qa-banner-notice">
-        <div>
-          <strong>Isolated Runner Architecture:</strong> To protect production security, tests never execute inside live web requests. Run <code>.\\qa\\run-all.ps1</code> locally or in CI to execute against <code>pugazhtex_test</code> and ingest fresh results.
-        </div>
-        <div><strong>Active Run:</strong> <code>${escapeHtml(s.runReference)}</code></div>
-      </div>
-
-      <div class="qa-metrics-row">
-        <div class="qa-stat-card qa-stat-card--primary">
-          <span class="qa-stat-label">Pass % (PASS / Executed)</span>
-          <span class="qa-stat-value">${Number(s.passPercentage || 0).toFixed(2)}%</span>
-        </div>
-        <div class="qa-stat-card qa-stat-card--primary">
-          <span class="qa-stat-label">Coverage % (Executed / Total)</span>
-          <span class="qa-stat-value">${Number(s.coveragePercentage || 0).toFixed(2)}%</span>
-        </div>
-        <div class="qa-stat-card qa-stat-card--pass">
-          <span class="qa-stat-label">PASS</span>
-          <span class="qa-stat-value" style="color:#15803D;">${s.passCount}</span>
-        </div>
-        <div class="qa-stat-card qa-stat-card--fail">
-          <span class="qa-stat-label">FAIL</span>
-          <span class="qa-stat-value" style="color:#B91C1C;">${s.failCount}</span>
-        </div>
-        <div class="qa-stat-card qa-stat-card--blocked">
-          <span class="qa-stat-label">BLOCKED</span>
-          <span class="qa-stat-value" style="color:#B45309;">${s.blockedCount}</span>
-        </div>
-        <div class="qa-stat-card">
-          <span class="qa-stat-label">NOT TESTED</span>
-          <span class="qa-stat-value" style="color:#4B5563;">${s.notTestedCount}</span>
-        </div>
-      </div>
-
-      <div class="qa-filter-bar">
-        <select id="qa-filter-status" aria-label="Filter by Status">
-          <option value="ALL">All Statuses</option>
-          <option value="PASS">PASS</option>
-          <option value="FAIL">FAIL</option>
-          <option value="BLOCKED">BLOCKED</option>
-          <option value="NOT_TESTED">NOT TESTED</option>
-        </select>
-        <select id="qa-filter-priority" aria-label="Filter by Priority">
-          <option value="ALL">All Priorities</option>
-          <option value="P0">P0 (Security &amp; Money)</option>
-          <option value="P1">P1 (Core Business Flows)</option>
-          <option value="P2">P2 (UI / A11y / Perf / API)</option>
-        </select>
-        <select id="qa-filter-category" aria-label="Filter by Category">
-          <option value="ALL">All Categories</option>
-          ${categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}
-        </select>
-        <input id="qa-filter-search" type="search" placeholder="Search test ID, name, or failure message..." aria-label="Search tests" />
-      </div>
-
-      <div class="admin-panel">
-        <div class="admin-table-wrap" id="qa-results-table-wrap"></div>
-      </div>
-    </div>
-  `;
-
-  let currentResults = initialResults || [];
-
-  function renderResultsTable(rows) {
-    const wrap = document.getElementById("qa-results-table-wrap");
-    if (!wrap) return;
-    if (!rows || rows.length === 0) {
-      wrap.innerHTML = `<p class="admin-empty-text">No QA test results match the selected filters.</p>`;
-      return;
-    }
-
-    wrap.innerHTML = `
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>Test ID</th>
-            <th>Test Name</th>
-            <th>Category</th>
-            <th>Priority</th>
-            <th>Severity</th>
-            <th>Status</th>
-            <th>Time</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows
-            .map(
-              (r) => `
-            <tr>
-              <td><code><strong>${escapeHtml(r.testId)}</strong></code></td>
-              <td>
-                <strong>${escapeHtml(r.name)}</strong>
-                ${r.errorMessage ? `<br/><small style="color:var(--brown-muted);">${escapeHtml(r.errorMessage.slice(0, 110))}${r.errorMessage.length > 110 ? "…" : ""}</small>` : ""}
-              </td>
-              <td>${escapeHtml(r.category)}</td>
-              <td><strong>${escapeHtml(r.priority)}</strong></td>
-              <td>${escapeHtml(r.severity)}</td>
-              <td><span class="qa-status-pill qa-status-pill--${escapeHtml(r.status.toLowerCase())}">${escapeHtml(r.status.replace("_", " "))}</span></td>
-              <td>${r.durationMs || 0} ms</td>
-              <td style="white-space:nowrap;">
-                <button class="btn-sm btn-sm--edit btn-qa-inspect" data-testid="${escapeHtml(r.testId)}" type="button">Inspect</button>
-                ${
-                  r.testType === "MANUAL" || r.status === "NOT_TESTED"
-                    ? `<button class="btn-sm btn-qa-manual" data-testid="${escapeHtml(r.testId)}" type="button">Record</button>`
-                    : ""
-                }
-              </td>
-            </tr>
-          `
-            )
-            .join("")}
-        </tbody>
-      </table>
-    `;
-
-    wrap.querySelectorAll(".btn-qa-inspect").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tid = btn.getAttribute("data-testid");
-        const row = rows.find((x) => x.testId === tid);
-        if (row) openQaDetailModal(row);
-      });
-    });
-
-    wrap.querySelectorAll(".btn-qa-manual").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tid = btn.getAttribute("data-testid");
-        const row = rows.find((x) => x.testId === tid);
-        if (row) openManualQaModal(row, s.runId, () => loadQaDashboard(container, s.runId));
-      });
-    });
-  }
-
-  renderResultsTable(currentResults);
-
-  async function applyFilters() {
-    const status = document.getElementById("qa-filter-status")?.value || "ALL";
-    const priority = document.getElementById("qa-filter-priority")?.value || "ALL";
-    const category = document.getElementById("qa-filter-category")?.value || "ALL";
-    const search = document.getElementById("qa-filter-search")?.value || "";
-    currentResults = await getQaResults({ runId: s.runId, status, priority, category, search });
-    renderResultsTable(currentResults);
-  }
-
-  document.getElementById("qa-filter-status")?.addEventListener("change", applyFilters);
-  document.getElementById("qa-filter-priority")?.addEventListener("change", applyFilters);
-  document.getElementById("qa-filter-category")?.addEventListener("change", applyFilters);
-  document.getElementById("qa-filter-search")?.addEventListener("input", applyFilters);
-
-  document.getElementById("qa-run-selector")?.addEventListener("change", (e) => {
-    const newRunId = e.target.value;
-    if (newRunId) loadQaDashboard(container, newRunId);
-  });
-
-  document.getElementById("btn-qa-export-csv")?.addEventListener("click", async () => {
-    try {
-      const token = getAuthToken();
-      const query = s.runId ? `?runId=${encodeURIComponent(s.runId)}` : "";
-      const resp = await fetch(resolveApiUrl(`/api/admin/qa/export/csv${query}`), {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (!resp.ok) throw new Error("Failed to export QA CSV");
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `pugazhtex-qa-${s.runReference || "latest"}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast("Exported QA audit results CSV", "success");
-    } catch (err) {
-      showToast(err.message || "CSV export failed", "error");
-    }
-  });
-}
-
-function openQaDetailModal(row) {
-  const backdrop = document.getElementById("admin-modal-backdrop");
-  const modal = document.getElementById("admin-modal-content");
-  if (!backdrop || !modal) return;
-
-  modal.innerHTML = `
-    <div class="admin-modal-inner">
-      <div class="enquiry-modal-header">
-        <div>
-          <span class="enq-badge">${escapeHtml(row.category)} · ${escapeHtml(row.priority)} · ${escapeHtml(row.severity)}</span>
-          <h2>${escapeHtml(row.testId)} — ${escapeHtml(row.name)}</h2>
-        </div>
-        <button class="modal-close-btn" id="qa-modal-close" type="button">×</button>
-      </div>
-      <div style="margin-bottom:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-        <span class="qa-status-pill qa-status-pill--${escapeHtml(row.status.toLowerCase())}">${escapeHtml(row.status.replace("_", " "))}</span>
-        <span><strong>Type:</strong> ${escapeHtml(row.testType)}</span>
-        <span><strong>Duration:</strong> ${row.durationMs || 0} ms</span>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Execution Output / Details</label>
-        <pre class="qa-evidence-pre">${escapeHtml(row.errorMessage || "No details recorded.")}</pre>
-      </div>
-      ${
-        row.stackTrace
-          ? `<div class="form-group"><label class="form-label">Stack Trace (Redacted)</label><pre class="qa-evidence-pre">${escapeHtml(row.stackTrace)}</pre></div>`
-          : ""
-      }
-      ${
-        row.evidenceJson
-          ? `<div class="form-group"><label class="form-label">Redacted Evidence Metadata</label><pre class="qa-evidence-pre">${escapeHtml(row.evidenceJson)}</pre></div>`
-          : ""
-      }
-      <div class="admin-modal-actions">
-        <button class="button button--primary" id="qa-modal-done" type="button">Close</button>
-      </div>
-    </div>
-  `;
-
-  backdrop.classList.remove("is-hidden");
-  backdrop.setAttribute("aria-hidden", "false");
-  document.getElementById("qa-modal-close")?.addEventListener("click", closeModal);
-  document.getElementById("qa-modal-done")?.addEventListener("click", closeModal);
-}
-
-function openManualQaModal(row, runId, onSaved) {
-  const backdrop = document.getElementById("admin-modal-backdrop");
-  const modal = document.getElementById("admin-modal-content");
-  if (!backdrop || !modal) return;
-
-  modal.innerHTML = `
-    <div class="admin-modal-inner">
-      <div class="enquiry-modal-header">
-        <div>
-          <span class="enq-badge">MANUAL QA RECORDING</span>
-          <h2>${escapeHtml(row.testId)} — ${escapeHtml(row.name)}</h2>
-        </div>
-        <button class="modal-close-btn" id="qa-manual-close" type="button">×</button>
-      </div>
-      <form id="form-qa-manual">
-        <div class="form-group">
-          <label class="form-label" for="qa-manual-status">Observed Status *</label>
-          <select class="form-input" id="qa-manual-status" required>
-            <option value="PASS" ${row.status === "PASS" ? "selected" : ""}>PASS</option>
-            <option value="FAIL" ${row.status === "FAIL" ? "selected" : ""}>FAIL</option>
-            <option value="BLOCKED" ${row.status === "BLOCKED" ? "selected" : ""}>BLOCKED</option>
-            <option value="NOT_TESTED" ${row.status === "NOT_TESTED" ? "selected" : ""}>NOT TESTED</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="qa-manual-notes">Verification Notes / Defect Summary *</label>
-          <textarea class="form-input" id="qa-manual-notes" rows="3" required placeholder="Describe what was verified and the observed result...">${escapeHtml(row.errorMessage || "")}</textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="qa-manual-evidence">Evidence (Screenshot path, browser, viewport)</label>
-          <input class="form-input" id="qa-manual-evidence" type="text" placeholder="e.g. Verified on Chrome 1920x1080 & 375x812" />
-        </div>
-        <div class="admin-modal-actions">
-          <button class="button button--secondary" id="qa-manual-cancel" type="button">Cancel</button>
-          <button class="button button--primary" type="submit">Save Manual Result</button>
-        </div>
-      </form>
-    </div>
-  `;
-
-  backdrop.classList.remove("is-hidden");
-  backdrop.setAttribute("aria-hidden", "false");
-  document.getElementById("qa-manual-close")?.addEventListener("click", closeModal);
-  document.getElementById("qa-manual-cancel")?.addEventListener("click", closeModal);
-
-  document.getElementById("form-qa-manual")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const status = document.getElementById("qa-manual-status")?.value;
-    const notes = document.getElementById("qa-manual-notes")?.value.trim();
-    const evidence = document.getElementById("qa-manual-evidence")?.value.trim();
-
-    const res = await recordManualQaResult({ runId, testId: row.testId, status, notes, evidence });
-    if (res.success) {
-      showToast(`Recorded ${status} for ${row.testId}`, "success");
-      closeModal();
-      if (onSaved) onSaved();
-    } else {
-      showToast(res.error || "Failed to save manual result", "error");
     }
   });
 }

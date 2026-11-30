@@ -362,7 +362,7 @@ async function renderOrdersTab(container, user) {
               <div class="ohc-header">
                 <div class="ohc-meta">
                   <span class="order-ref-code">Ref: ${escapeHtml(order.orderReference || ("PT-2026-" + order.id))}</span>
-                  <span class="order-date">${new Date(order.createdAt).toLocaleDateString("en-IN", { dateStyle: "long", timeStyle: "short" })}</span>
+                  <span class="order-date">${order.createdAt ? new Date(order.createdAt).toLocaleString("en-IN", { dateStyle: "long", timeStyle: "short" }) : ""}</span>
                 </div>
                 <div class="ohc-status-wrap">
                   <span class="status-badge status--${escapeHtml((order.status || "pending").toLowerCase())}">${escapeHtml(order.status)}</span>
